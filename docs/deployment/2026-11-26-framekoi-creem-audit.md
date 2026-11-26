@@ -151,3 +151,32 @@ node --env-file=/安全路径/creem-sandbox.env scripts/creem-ai-sandbox.ts
 | `/video-to-video` | [200](https://www.framekoi.com/video-to-video) · sitemap | [200](https://www.framekoi.com/zh-CN/video-to-video) · sitemap | 保留指南 | 提供工作流参考。本地回放、音频或转制能力按实际入口标注。正式收费与专用工具开放均另行审核。 |
 | `/virtual-makeup-try-on` | [200](https://www.framekoi.com/virtual-makeup-try-on) · sitemap | [200](https://www.framekoi.com/zh-CN/virtual-makeup-try-on) · sitemap | 保留教程与本机预览，云端暂缓 | 确认妆色或叠加预览保留原五官和脸型，复核是否有云端上传或改形。云端真人编辑及收费均不进入首批。 |
 | `/what-makeup-suits-my-face-ai` | [200](https://www.framekoi.com/what-makeup-suits-my-face-ai) · sitemap | [200](https://www.framekoi.com/zh-CN/what-makeup-suits-my-face-ai) · sitemap | 保留教程与本机预览，云端暂缓 | 确认妆色或叠加预览保留原五官和脸型，复核是否有云端上传或改形。云端真人编辑及收费均不进入首批。 |
+
+## 正式整改发布与 Creem 沙箱验证
+
+正式域名已切换到 `dd7315123101b4195284cf21923b7deeae240ade`，Vercel 部署 `dpl_GBKDym8KtNWr6HX9RBSbKhJZCwFy`。健康接口确认项目 ID `prj_R5qo7SxNBBU9DAFuGnvivXasvTZj`。切换前后分别复验双语年龄变化页面、双语定价页、服务条款、内容审核政策和 108 个地址的站点地图。上一版部署 `dpl_3FvwpjjthgkCtEwTmjMR3z7z5URD` 可用于回退。公众结账和生成保持关闭。
+
+Creem 沙箱使用具备商品、结账、客户、Customer Credits 和 Moderation 权限的专用密钥。旧测试密钥的权限拒绝可通过新密钥解决，账户分页使用官方 `limit` 参数。官方测试卡完成一次 $8 测试购买，订单为 `paid`，绑定客户的 `generation` 钱包余额从 9 升到 109。测试支付没有真实资金流动。
+
+| 验证项 | 结果 |
+| --- | --- |
+| 沙箱审核 | 合成纸船提示词取得 `allow` 及审核 ID，响应与发起的提示词和任务标识一致。 |
+| 沙箱钱包 | 生成钱包拒绝缺少审核 ID 的扣款，返回 `400 moderation_id_required`。 |
+| 沙箱扣款 | 同一引用和幂等键重复扣款返回同一流水，只扣 4 积分，余额从 9 到 5。 |
+| 沙箱冲正 | 重复冲正同一扣款返回同一冲正流水，余额回到 9。 |
+| 沙箱测试结账 | 客户 ID、商品 ID 与订单一致。商品声明自动发放 100 积分并要求花费时携带审核 ID，测试购买后钱包余额变为 109。 |
+| 正式权限 | 正式商品和积分钱包查询返回 200，正式审核返回 `200 allow`。正式环境只做合成数据探针。临时正式密钥已撤销，原密钥重放返回 401。 |
+| 商户草稿 | 停在正式提交的确认页。后台的开始身份验证按钮说明需要先提交业务资料。审核声明仍待可用产品链路验证。 |
+| 邮件 | Orca 回信监控继续按 30 分钟运行。北京时间 16:00 的 Inbox 和 Spam 检查均无匹配回信。 |
+
+本轮新增 Creem 审核和积分客户端。Node 24 全量 1,588 项通过，123 项按环境条件跳过，类型检查和改动文件 ESLint 通过。客户端支持按客户归属读取生成钱包、审核提示词、用同一任务身份扣款和按原流水冲正。还需接入 FrameKoi 的用户会话、报价、任务存储、结账及 Webhook，才能从站点验证完整流程。
+
+## 待接通的线上链路
+
+1. 仅向两个普通 Grok 模式提供首发付费入口。服务端按归一化模型和模式限制创作请求。图片、真人编辑及其他视频能力保持各自已公布的预览或关闭状态。
+2. 持久绑定经核验的站点账号、Creem Customer 与 `generation` 钱包。结账提交绑定的 `customer.id`。新商品由 Creem 发放积分，签名 Webhook 核对订单和争议状态，历史本地积分订单按原合同处理。
+3. 报价绑定用户、规范参数及已封存文件的哈希。提示词审核拒绝、待复核或不可用时阻止任务和扣款。图生需对同一封存首帧执行适用的内容检查，确保上传权利声明和产品允许范围得到执行。
+4. 在联系外部服务前落盘支付意图和任务 ID。重试沿用同一钱包、审核 ID 和扣款幂等键。扣款完成后才能提交模型。结果不明先恢复原流水或任务，确认失败后冲正原流水，并保留待核对的状态。生产数据迁移和降级路径先在隔离库验证。
+5. 复用已创建的三个 Supabase 私有桶和既有通过 Linux x64 与 Vercel 探针的 FFmpeg 制品。当前只读复核确认目标项目健康且返回三个桶。仍需将存储和解码器接入正式处理路由，配置调度，并核定供应商费率和预算。上线受控候选后用实际站点入口验证双语图生与文生、审核拒绝、重复点击、恢复、失败冲正、购买发放和客服入口。验证通过后再确认商户审核声明，提交资料并按后台流程完成身份验证。正式收款以 Creem 批准为前提。
+
+Vercel CLI 先前错误创建了一个空项目 `leiths-projects-c9172274/framekoi-video-seo`，项目 ID `prj_ICKfAktYFPR5cHwSqYgVoK02vV5P`。已核验该项目无部署，实际发布与域名仍使用原项目 `ai-makeup`。删除空项目需要由项目所有者确认。

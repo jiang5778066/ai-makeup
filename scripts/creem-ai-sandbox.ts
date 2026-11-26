@@ -44,7 +44,7 @@ export async function checkCreemAiSandbox(apiKey: string | undefined, transport:
   if (!apiKey || !/^creem_test_[\w-]+$/.test(apiKey)) throw new Error("需要 Creem 测试密钥");
   const [products, customerCredits, moderation] = await Promise.all([
     probe(transport, apiKey, "/v1/products/search?page_size=1"),
-    probe(transport, apiKey, "/v1/customer-credits/accounts?page_size=1"),
+    probe(transport, apiKey, "/v1/customer-credits/accounts?limit=1"),
     probe(transport, apiKey, "/v1/moderation/prompt", true),
   ]);
   return { products, customerCredits, moderation };
