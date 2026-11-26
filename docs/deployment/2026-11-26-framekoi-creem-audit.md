@@ -201,3 +201,11 @@ Vercel CLI 先前错误创建了一个空项目 `leiths-projects-c9172274/framek
 | 申请状态 | 业务资料保留在 Creem 的提审确认页，尚未提交。提交后才可开始身份验证。 |
 
 [Creem AI 商户提审清单](https://docs.creem.io/merchant-of-record/account-reviews/ai-wrapper-compliance#before-you-request-review-or-re-review) · [Creem 商户审核及全额折扣说明](https://docs.creem.io/merchant-of-record/account-reviews)
+
+### 受保护 Vercel 候选
+
+发布源码提交 `733eb15447280d50df8e960cdbde456b73b4554f` 已通过 Vercel 生产构建。原项目部署 `dpl_HXx92xH1b4t9Qhd33CHyi1PSg6j7` 为 `READY`，经 Vercel 身份认证访问的健康接口与项目、源码提交一致。十项 HTTP 检查覆盖英中定价、图生、文生、条款、内容审核政策、健康接口与 108 地址的站点地图。候选和正式域名均显示购买未开放。正式域名回读仍为 `dd7315123101b4195284cf21923b7deeae240ade`。本轮未切换正式域名或应用生产数据迁移。收尾的生产库只读复查两次遇到 `ENOTFOUND`，调度和迁移状态引用本轮较早的成功只读记录。
+
+Creem 草稿仍为提审确认页。Orca 的 Creem 回信监控已启用，最近一次检查在北京时间 20:00，Inbox 与 Spam 均无匹配邮件。
+
+[Vercel 受保护候选](https://vercel.com/leiths-projects-c9172274/ai-makeup/HXx92xH1b4t9Qhd33CHyi1PSg6j7)
