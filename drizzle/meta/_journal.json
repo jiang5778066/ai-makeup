@@ -36,6 +36,13 @@
       "when": 1793836800004,
       "tag": "0004_makeup_initial_dispatch",
       "breakpoints": false
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1793836800005,
+      "tag": "0005_creem_video_wallet",
+      "breakpoints": false
     }
   ]
 }

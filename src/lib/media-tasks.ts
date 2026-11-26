@@ -2,7 +2,7 @@ import {randomUUID} from 'node:crypto';
 import {getCurrentAccountSession} from './supabase/server';
 import {accountConfigured,privateJson,sameOrigin} from './platform-account-http';
 import {rateLimit} from './rate-limit';
-import {MediaFault,mediaUuid,strictObject,type MediaRequest,type TaskRecord} from './media-contracts';
+import {MediaFault,mediaUuid,strictObject,type MediaRequest,type TaskRecord,type CreemTaskPayment} from './media-contracts';
 import {economicsFor,mediaCapabilities,normalizeMediaRequest,type MediaCatalog} from './media-catalog';
 import {canonicalHash,quoteEconomics,type QuoteSigner} from './media-quotes';
 import {type MediaStore} from './media-persistence';
@@ -11,7 +11,7 @@ import type {MediaInputs} from './media-inputs';
 import {unavailableMediaStorage,type MediaResultStorage} from './media-storage';
 import {getMediaRuntime,readMediaRuntimeConfig} from './media-runtime';
 const fields=['clientIntentId','mediaType','model','mode','prompt','parameters','inputIds','locale','consent','consentVersion'];
-export type MediaDependencies={currentUser:()=>Promise<{id:string}|null>;catalog:MediaCatalog;store:MediaStore;signer?:QuoteSigner;inputs?:MediaInputs;storage?:MediaResultStorage;limit:(user:string)=>boolean;emit:(taskId:string)=>Promise<void>};
+export type MediaDependencies={preparePayment?:(userId:string,request:MediaRequest,credits:number)=>Promise<Pick<CreemTaskPayment,'mode'|'accountId'|'moderationId'>>;currentUser:()=>Promise<{id:string}|null>;catalog:MediaCatalog;store:MediaStore;signer?:QuoteSigner;inputs?:MediaInputs;storage?:MediaResultStorage;limit:(user:string)=>boolean;emit:(taskId:string)=>Promise<void>};
 export async function mediaBody(request:Request){
  if(!request.headers.get('content-type')?.toLowerCase().startsWith('application/json'))throw new MediaFault('invalid_content_type',400);
  if(Number(request.headers.get('content-length')??0)>16384)throw new MediaFault('payload_too_large',413);
@@ -20,7 +20,7 @@ export async function mediaBody(request:Request){
 }
 export async function mediaTaskDTO(task:TaskRecord,storage:MediaResultStorage=unavailableMediaStorage){
  let result=null;if(task.status==='done'&&task.result_key&&task.result_mime)try{result=await storage.sign(task.result_key,task.result_mime)}catch{/* 原任务和完成状态保留，后续原ID重取。 */}
- return {version:1,taskId:task.id,creationId:`media:${task.id}`,mediaType:task.media_type,model:task.model,mode:task.mode,status:task.status,creditState:task.credit_state,createdAt:task.created_at,updatedAt:task.updated_at,result,errorCode:task.error_code?'media_recovery_required':null};
+ return {version:1,taskId:task.id,creationId:`media:${task.id}`,mediaType:task.media_type,model:task.model,mode:task.mode,status:task.status,creditState:task.creem_payment&&!task.creem_payment.debitId?'none':task.credit_state,createdAt:task.created_at,updatedAt:task.updated_at,result,errorCode:task.error_code==='insufficient_credits'?'insufficient_credits':task.error_code?'media_recovery_required':null};
 }
 export function createMediaHandlers(deps:MediaDependencies){
  const execute=async(request:Request,write:boolean,run:(user:string)=>Promise<Response>)=>{
@@ -51,7 +51,8 @@ export function createMediaHandlers(deps:MediaDependencies){
   const q=deps.signer.verify(b.quoteToken,user,claimedHash,true),payloadHash=await hash(user,r,q);if(identities.some(t=>canonicalHash(quoteEconomics(t.quote))!==canonicalHash(quoteEconomics(q))))throw new MediaFault('idempotency_conflict',409);if(q.payloadHash!==payloadHash)throw new MediaFault('invalid_quote');
   const old=await deps.store.replay(user,key,r,payloadHash);if(old)return privateJson({...await mediaTaskDTO(old,deps.storage),replayed:true});
   deps.signer.verify(b.quoteToken,user,payloadHash);const current=economicsFor(deps.catalog,r);if(canonicalHash(quoteEconomics(current))!==canonicalHash(quoteEconomics(q)))throw new MediaFault('quote_obsolete');
-  const created=await deps.store.create(user,key,r,payloadHash,q);
+  const prepare=deps.preparePayment;
+  const created=prepare?await deps.store.create(user,key,r,payloadHash,q,await prepare(user,r,q.credits)):await deps.store.create(user,key,r,payloadHash,q);
   if(!created.replayed)try{await deps.emit(created.task.id)}catch{/* 已提交短事务，扫描器恢复投递；响应仍指向同一任务。 */}
   return privateJson({...await mediaTaskDTO(created.task,deps.storage),replayed:created.replayed},created.replayed?200:202);
  }),
@@ -69,6 +70,7 @@ export const mediaHandlers=createMediaHandlers({
   return session.status==='signed_in'?session.user:null;
  },
  get catalog(){return getMediaRuntime().catalog},
+ get preparePayment(){return getMediaRuntime().preparePayment},
  get store(){return getMediaRuntime().store},
  get signer(){return getMediaRuntime().signer},
  get inputs(){return getMediaRuntime().inputs},

@@ -12,6 +12,7 @@ import {
   date,
   timestamp,
   primaryKey,
+  unique,
   uniqueIndex,
   index
 } from "drizzle-orm/pg-core";
@@ -163,6 +164,14 @@ export const orders = pgTable(
   ]
 );
 
+export const creemWalletOrders = pgTable('creem_wallet_orders', {
+ orderId:uuid('order_id').primaryKey().references(()=>orders.id,{onDelete:'cascade'}),
+ mode:text('mode').notNull(),customerId:text('customer_id').notNull(),accountId:text('account_id').notNull(),creditId:text('credit_id').notNull()
+},t=>[
+ unique('creem_wallet_order_credit_unique').on(t.mode,t.creditId),
+ check('creem_wallet_order_mode_check',sql`${t.mode} IN ('test','prod')`)
+]).enableRLS();
+
 export const webhookEvents = pgTable(
   "webhook_events",
   {
@@ -219,11 +228,21 @@ export const mediaInputs = pgTable('media_inputs', {
  check('media_inputs_content_check',sql`${t.expectedMime} IN ('image/png','image/jpeg','image/webp') AND ${t.expectedBytes} BETWEEN 1 AND 8388608 AND ${t.expectedSha256} ~ '^[0-9a-f]{64}$'`),
  check('media_inputs_sealed_check',sql`${t.status} <> 'ready' OR (${t.sealedKey} IS NOT NULL AND ${t.verifiedMime} IS NOT NULL AND ${t.verifiedBytes} IS NOT NULL AND ${t.verifiedSha256} IS NOT NULL AND ${t.verifiedMime} = ${t.expectedMime} AND ${t.verifiedBytes} = ${t.expectedBytes} AND ${t.verifiedSha256} = ${t.expectedSha256} AND ${t.sealedAt} IS NOT NULL)`)
 ]).enableRLS();
+export const creemCustomerBindings = pgTable('creem_customer_bindings', {
+ userId:uuid('user_id').notNull().references(()=>authUsers.id,{onDelete:'cascade'}),
+ mode:text('mode').notNull(),customerId:text('customer_id').notNull()
+},t=>[
+ primaryKey({columns:[t.userId,t.mode]}),
+ unique('creem_customer_binding_unique').on(t.mode,t.customerId),
+ check('creem_customer_mode_check',sql`${t.mode} IN ('test','prod')`),
+ check('creem_customer_identity_check',sql`${t.customerId} ~ '^cust_[A-Za-z0-9_-]{1,187}$'`)
+]).enableRLS();
+
 export const mediaTasks = pgTable('media_tasks', {
  id:uuid('id').primaryKey().defaultRandom(),userId:uuid('user_id').notNull().references(()=>authUsers.id,{onDelete:'cascade'}),
  mediaType:text('media_type').notNull(),provider:text('provider').notNull().default('router_creative'),providerAccountRef:text('provider_account_ref').notNull(),model:text('model').notNull(),mode:text('mode').notNull(),capabilityVersion:text('capability_version').notNull().default('media-v1'),
  request:jsonb('request').notNull(),requestHash:text('request_hash').notNull(),clientIntentId:uuid('client_intent_id').notNull(),clientIdempotencyKey:text('client_idempotency_key').notNull(),inputId:uuid('input_id'),
- quote:jsonb('quote').notNull(),creditsQuoted:integer('credits_quoted').notNull(),providerUpperCents:integer('provider_upper_cents').notNull(),budgetUsageDate:date('budget_usage_date'),budgetReservedAt:timestamp('budget_reserved_at',{withTimezone:true}),
+ creemPayment:jsonb('creem_payment'),quote:jsonb('quote').notNull(),creditsQuoted:integer('credits_quoted').notNull(),providerUpperCents:integer('provider_upper_cents').notNull(),budgetUsageDate:date('budget_usage_date'),budgetReservedAt:timestamp('budget_reserved_at',{withTimezone:true}),
  status:text('status').notNull().default('preparing'),creditState:text('credit_state').notNull().default('none'),stateVersion:integer('state_version').notNull().default(0),errorCode:text('error_code'),reconcileStage:text('reconcile_stage'),
  submissionId:uuid('submission_id'),submission:jsonb('submission'),submissionIntentAt:timestamp('submission_intent_at',{withTimezone:true}),providerTaskId:text('provider_task_id'),resultLocator:text('result_locator'),providerCompletedAt:timestamp('provider_completed_at',{withTimezone:true}),
  resultKey:text('result_key'),resultMime:text('result_mime'),resultBytes:bigint('result_bytes',{mode:'number'}),resultSha256:text('result_sha256'),
@@ -235,6 +254,16 @@ export const mediaTasks = pgTable('media_tasks', {
  uniqueIndex('media_tasks_provider_task_uq').on(t.provider,t.providerAccountRef,t.providerTaskId).where(sql`${t.providerTaskId} IS NOT NULL`),
  index('media_tasks_visible_idx').on(t.userId,t.createdAt.desc(),t.id.desc()).where(sql`${t.deletedAt} IS NULL`),index('media_tasks_recovery_idx').on(t.nextActionAt,t.id).where(sql`${t.status} IN ('reserved','submitting','waiting','storing','reconciling')`),
  foreignKey({columns:[t.userId,t.inputId],foreignColumns:[mediaInputs.userId,mediaInputs.id]}),
+ check('media_creem_payment_check',sql`${t.creemPayment} IS NULL OR (
+  ${t.mediaType}='video' AND ${t.model}='grok-imagine-video-1.5' AND ${t.mode} IN ('image_to_video','text_to_video')
+  AND jsonb_typeof(${t.creemPayment})='object'
+  AND coalesce(${t.creemPayment}->>'mode','') IN ('test','prod')
+  AND coalesce(${t.creemPayment}->>'accountId','') ~ '^cca_[A-Za-z0-9_-]{1,188}$'
+  AND coalesce(${t.creemPayment}->>'moderationId','') ~ '^[A-Za-z0-9_-]{1,192}$'
+  AND (${t.creemPayment}->>'debitId' IS NULL OR ${t.creemPayment}->>'debitId' ~ '^cct_[A-Za-z0-9_-]{1,188}$')
+  AND (${t.submissionId} IS NULL AND ${t.creditState}<>'settled' OR ${t.creemPayment}->>'debitId' IS NOT NULL)
+  AND (${t.creditState}<>'refunded' OR coalesce(${t.creemPayment}->>'reversalId','') ~ '^cct_[A-Za-z0-9_-]{1,188}$')
+ )`),
  check('media_tasks_mode_check',sql`${t.provider} = 'router_creative' AND ((${t.mediaType}='image' AND ${t.model}='gpt-image-2' AND ${t.mode} IN ('text_to_image','image_to_image')) OR (${t.mediaType}='video' AND ${t.model}='grok-imagine-video-1.5' AND ${t.mode} IN ('text_to_video','image_to_video')))`),
  check('media_tasks_input_check',sql`(${t.mode} LIKE 'image_to_%') = (${t.inputId} IS NOT NULL)`),
  check('media_tasks_value_check',sql`${t.creditsQuoted}>0 AND ${t.providerUpperCents}>0 AND ${t.stateVersion}>=0 AND ${t.requestHash} ~ '^[0-9a-f]{64}$'`),

@@ -44,13 +44,19 @@ export function createCreemGeneration(apiKey: string, transport: typeof fetch = 
     return data;
   }
 
+  async function verifyCustomer(customerId: string, userId: string) {
+    const fault = 'media_wallet_unavailable';
+    if (!validId(customerId) || !customerId.startsWith('cust_') || !validId(userId)) throw new MediaFault(fault, 503);
+    const customer = await read(`/v1/customers?${new URLSearchParams({ customer_id: customerId })}`, fault);
+    if (customer.object !== 'customer' || customer.id !== customerId || customer.external_id !== userId ||
+        customer.mode !== (sandbox ? 'test' : 'prod')) throw new MediaFault(fault, 503);
+  }
+
   return {
+    verifyCustomer,
     async readWallet(customerId: string, userId: string) {
       const fault = 'media_wallet_unavailable';
-      if (!validId(customerId) || !customerId.startsWith('cust_') || !validId(userId)) throw new MediaFault(fault, 503);
-      const customer = await read(`/v1/customers?${new URLSearchParams({ customer_id: customerId })}`, fault);
-      if (customer.object !== 'customer' || customer.id !== customerId || customer.external_id !== userId ||
-          customer.mode !== (sandbox ? 'test' : 'prod')) throw new MediaFault(fault, 503);
+      await verifyCustomer(customerId, userId);
       const list = await read(`${endpoint}?${new URLSearchParams({ customer_id: customerId, limit: '100' })}`, fault);
       if (list.object !== 'list' || !Array.isArray(list.data) || list.has_more !== false) throw new MediaFault(fault, 503);
       const accounts = list.data.map(record);
@@ -69,6 +75,18 @@ export function createCreemGeneration(apiKey: string, transport: typeof fetch = 
       }
       return { accountId, balance };
     },
+    async readOrderCredit(orderId: string, accountId: string, credits: number) {
+      const fault = 'media_order_credit_unconfirmed';
+      if (!validId(orderId) || !orderId.startsWith('ord_') || !validId(accountId) || !accountId.startsWith('cca_') ||
+          !Number.isSafeInteger(credits) || credits < 1) throw new MediaFault(fault, 503);
+      const reference = `order:${orderId}`;
+      const data = await read(`/v1/customer-credits/transactions?${new URLSearchParams({ reference })}`, fault);
+      if (data.object !== 'list' || !Array.isArray(data.data) || data.has_more !== false || data.data.length !== 1) throw new MediaFault(fault, 503);
+      const entry = record(data.data[0]);
+      const creditId = entry && transactionId(entry, accountId, credits, 'credit');
+      if (!entry || !creditId || entry.reference !== reference || (entry.reversal_of !== null && entry.reversal_of !== undefined)) throw new MediaFault(fault, 503);
+      return creditId;
+    },
     async screen({ prompt, externalId }: { prompt: string; externalId: string }) {
       const fault = 'media_moderation_unavailable';
       const { response, data } = await request('/v1/moderation/prompt', { prompt, external_id: externalId }, fault, 5000);
@@ -77,6 +95,18 @@ export function createCreemGeneration(apiKey: string, transport: typeof fetch = 
       if (data.decision === 'flag' || data.decision === 'deny') throw new MediaFault('media_prompt_blocked', 422);
       if (data.decision !== 'allow') throw new MediaFault(fault, 503);
       return data.id;
+    },
+    async findDebit({ accountId, taskId, credits, moderationId }: Spend) {
+      const fault = 'media_credit_debit_unconfirmed';
+      const reference = `gen:${taskId}`;
+      const data = await read(`/v1/customer-credits/transactions?${new URLSearchParams({ reference })}`, fault);
+      if (data.object !== 'list' || !Array.isArray(data.data) || data.has_more !== false) throw new MediaFault(fault, 503);
+      if (data.data.length === 0) return null;
+      const debit = data.data.map(record).filter(entry => entry?.idempotency_key === `debit_${taskId}`);
+      const entry = debit[0];
+      const id = entry && transactionId(entry, accountId, credits, 'debit');
+      if (debit.length !== 1 || !id || entry?.reference !== reference || entry.moderation_id !== moderationId || entry.reversal_of != null) throw new MediaFault(fault, 503);
+      return id;
     },
     async debit({ accountId, taskId, credits, moderationId }: Spend) {
       const fault = 'media_credit_debit_unconfirmed';

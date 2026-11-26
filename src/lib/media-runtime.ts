@@ -1,3 +1,6 @@
+import {createMediaFirstFrameModeration} from './media-first-frame-moderation';
+import {creemMediaClient,createCreemMediaPayment} from './payments/creem-media-payment';
+import type {InputRecord} from './media-contracts';
 import {MEDIA_VIDEO_MAX_BYTES} from './media-video-contract';
 import {boundedMediaFetch,mediaExecutionSignal,checkMediaExecution} from './media-execution';
 import {validMediaStepSecret} from './media-step';
@@ -18,8 +21,8 @@ import {isStorageConfigured} from './storage';
 import {MediaFault,type MediaEconomics,type MediaMode} from './media-contracts';
 import type {MediaProviders,MediaProvider} from './media-provider';
 export type MediaRuntimeConfig={databaseStep?:{scheduleApprovalRef:string;resourceApprovalRef:string;validUntil:string};storageBackend?:'r2'|'supabase';executionBackend?:'inngest'|'database-step';executionApprovalRef?:string;executionValidUntil?:string;supabaseStorage?:Omit<SupabaseMediaStorageConfig,'url'|'serviceKey'>;videoDecoder?:VideoDecoderConfig;videoDeploymentApprovalRef?:string;creationEnabled:boolean;schemaApproved:boolean;approvalRef:string;environmentRef:string;storageApprovalRef:string;decoderApprovalRef:string;transportApprovalRef:string;providerKey:string;providerAccountRef:string;quoteKey?:Buffer;inputHosts:readonly string[];resultHosts:readonly string[];consentVersion:string;modes:Partial<Record<MediaMode,{approvalRef:string;validUntil:string;economics:MediaEconomics}>>};
-type Options={executionReady?:boolean;stepSecret?:string;config:MediaRuntimeConfig;store?:MediaStore;objects?:MediaObjectStorage;decoder?:MediaDecoder;videoDecoder?:MediaDecoder;transport?:PinnedTransport;providers?:MediaProviders;http?:ImageHttp;now?:()=>number};
-export type MediaRuntime={store:MediaStore;catalog:MediaCatalog;signer?:QuoteSigner;inputs?:MediaInputs;storage:MediaResultStorage;providers:MediaProviders};
+type Options={requireCreem?:boolean;creem?:ReturnType<typeof creemMediaClient>;reviewFirstFrame?:(input:InputRecord)=>Promise<void>;executionReady?:boolean;stepSecret?:string;config:MediaRuntimeConfig;store?:MediaStore;objects?:MediaObjectStorage;decoder?:MediaDecoder;videoDecoder?:MediaDecoder;transport?:PinnedTransport;providers?:MediaProviders;http?:ImageHttp;now?:()=>number};
+export type MediaRuntime={preparePayment?:ReturnType<typeof createCreemMediaPayment>;creemMode?:'test'|'prod';creem?:NonNullable<ReturnType<typeof creemMediaClient>>['generation'];canStart?:(mode:MediaMode)=>boolean;store:MediaStore;catalog:MediaCatalog;signer?:QuoteSigner;inputs?:MediaInputs;storage:MediaResultStorage;providers:MediaProviders};
 const hostsValid=(hosts:readonly string[])=>hosts.length>0&&hosts.every(h=>/^(?=.{1,253}$)[a-z0-9]+(?:[.-][a-z0-9]+)*\.[a-z]{2,63}$/.test(h)&&!h.includes('*'));
 export function createMediaRuntime(options:Options):MediaRuntime{
  const now=options.now??Date.now;const c=options.config,store=options.store??createMediaStore();
@@ -43,6 +46,7 @@ export function createMediaRuntime(options:Options):MediaRuntime{
  for(const mode of ['text_to_image','image_to_image','text_to_video','image_to_video'] as const){
   const image=mode.endsWith('_image'),ready=image?storageReady&&Boolean(inputs):videoReady&&(mode==='text_to_video'||Boolean(inputs));
   const approval=c.modes[mode];
+  if(options.requireCreem&&(image||!options.creem||(mode==='image_to_video'&&!options.reviewFirstFrame)))continue;
   try{
    if(!executionReady||c.consentVersion!=='media-v1'||!c.creationEnabled||!c.schemaApproved||!c.approvalRef||!c.environmentRef||!c.providerKey||!c.providerAccountRef||!signer||!ready||!approval?.approvalRef||!Number.isFinite(Date.parse(approval.validUntil))||Date.parse(approval.validUntil)<=now()||!rawProviders.get(image?'gpt-image-2':'grok-imagine-video-1.5')?.modes.includes(mode))continue;
    validateEconomics(approval.economics);if(approval.economics.providerAccountRef!==c.providerAccountRef)continue;
@@ -50,8 +54,9 @@ export function createMediaRuntime(options:Options):MediaRuntime{
   }catch{/* 未核的价格与预算不进入目录。 */}
  }
  const catalog:MediaCatalog={consentVersion:c.consentVersion||closedMediaCatalog.consentVersion,get enabled(){return enabledModes.some(active)},get tariffs(){return Object.fromEntries(Object.entries(tariffs).filter(([mode])=>active(mode as MediaMode)))},get adapterModes(){return enabledModes.filter(active)}};
- const providers:MediaProviders={get(model){const adapter=rawProviders.get(model);if(!adapter)return undefined;return {modes:adapter.modes,async submit(task,input){if(!active(task.mode)||task.provider_account_ref!==c.providerAccountRef)return {kind:'unknown'};return adapter.submit(task,input)},async query(id,task){if(!recoveryAllowed||task.provider_account_ref!==c.providerAccountRef)return {kind:'unknown'};return adapter.query(id,task)}} satisfies MediaProvider}};
- return {store,catalog,signer,get inputs(){return active('image_to_image')||active('image_to_video')?inputs:undefined},storage,providers};
+ const providers:MediaProviders={get(model){const adapter=rawProviders.get(model);if(!adapter)return undefined;return {modes:adapter.modes,async submit(task,input){if(options.requireCreem&&!task.creem_payment?.debitId)return {kind:'definitive_failure',code:'provider_rejected'};if(!active(task.mode)||task.provider_account_ref!==c.providerAccountRef)return task.creem_payment?{kind:'definitive_failure',code:'provider_rejected'}:{kind:'unknown'};return adapter.submit(task,input)},async query(id,task){if(!recoveryAllowed||task.provider_account_ref!==c.providerAccountRef)return {kind:'unknown'};return adapter.query(id,task)}} satisfies MediaProvider}};
+ const preparePayment=options.creem&&createCreemMediaPayment({client:options.creem,database:store.database,input:store.input,reviewFirstFrame:options.reviewFirstFrame});
+ return {store,catalog,signer,preparePayment,creem:options.creem?.generation,creemMode:options.creem?.mode,canStart:active,get inputs(){return active('image_to_image')||active('image_to_video')?inputs:undefined},storage,providers};
 }
 const emptyConfig=():MediaRuntimeConfig=>({creationEnabled:false,schemaApproved:false,approvalRef:'',environmentRef:'',storageApprovalRef:'',decoderApprovalRef:'',transportApprovalRef:'',providerKey:'',providerAccountRef:'',inputHosts:[],resultHosts:[],consentVersion:'media-v1',modes:{}});
 // 仅可信服务端部署变量；不会发/config，不从key存在推断许可，不提供合成价格。
@@ -97,7 +102,7 @@ export function getMediaRuntime():MediaRuntime{
  const transport=config.transportApprovalRef&&hostsValid(config.resultHosts)?createPinnedMediaTransport({hosts:config.resultHosts}):undefined;
  let videoDecoder:MediaDecoder|undefined;
  try{if(config.videoDecoder?.approvalRef){const decodeVideo=createVideoMediaDecoder(config.videoDecoder);videoDecoder=async(bytes,mime)=>decodeVideo(bytes,mime,mediaExecutionSignal())}}catch{/* 视频二进制不符只关闭视频，不影响图片和原ID查询。 */}
- runtime=createMediaRuntime({config,objects,decoder,videoDecoder,transport,stepSecret:process.env.MEDIA_STEP_SECRET,executionReady:config.executionBackend==='inngest'?Boolean(process.env.INNGEST_EVENT_KEY&&process.env.INNGEST_SIGNING_KEY):config.executionBackend==='database-step'&&process.env.MEDIA_STEP_ENABLED==='1'});return runtime;
+ runtime=createMediaRuntime({config,objects,requireCreem:true,creem:creemMediaClient(),reviewFirstFrame:objects&&createMediaFirstFrameModeration(objects),decoder,videoDecoder,transport,stepSecret:process.env.MEDIA_STEP_SECRET,executionReady:config.executionBackend==='inngest'?Boolean(process.env.INNGEST_EVENT_KEY&&process.env.INNGEST_SIGNING_KEY):config.executionBackend==='database-step'&&process.env.MEDIA_STEP_ENABLED==='1'});return runtime;
 }
 
 export function getConfiguredMediaObjectStorage(config=readMediaRuntimeConfig(process.env)){

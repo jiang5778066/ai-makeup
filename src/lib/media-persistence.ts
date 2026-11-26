@@ -1,9 +1,10 @@
+import {lockAccountData} from './account-data-lock';
 import {checkMediaExecution} from './media-execution';
 import {randomUUID} from 'node:crypto';
 import {sql} from 'drizzle-orm';
 import {lockMediaBalance,reserveMediaCredits,refundMediaCredits} from './credits';
 import {reserveMediaBudget} from './ai-budget';
-import {MediaFault,rows,type MediaDatabase,type MediaExecutor,type MediaRequest,type MediaQuote,type TaskRecord,type InputRecord} from './media-contracts';
+import {MediaFault,rows,type MediaDatabase,type MediaExecutor,type MediaRequest,type MediaQuote,type TaskRecord,type InputRecord,type CreemTaskPayment} from './media-contracts';
 import {canonicalHash,validateEconomics} from './media-quotes';
 export const mediaDatabase:MediaDatabase={
  async execute(query){return mediaDatabase.transaction(tx=>tx.execute(query))},
@@ -31,6 +32,7 @@ export function createMediaStore(database:MediaDatabase=mediaDatabase){
  // 提交时间是稳定恢复起点；已完成原结果仍可存储，刷新失效定位也属于GET预算。
  const recoveryGate=async(tx:MediaExecutor,t:TaskRecord)=>{
   if(t.credit_state!=='reserved')return null;
+  if(t.creem_payment&&t.reconcile_stage==='accounting')return t;
   if(t.error_code==='media_manual_review_required'){
    await tx.execute(sql`UPDATE media_tasks SET next_action_at=null,lease_token=null,lease_expires_at=null WHERE id=${t.id} AND state_version=${t.state_version} AND credit_state='reserved' AND ${leaseWhere(t)} AND (next_action_at IS NOT NULL OR lease_token IS NOT NULL) RETURNING id`);
    return null;
@@ -42,6 +44,14 @@ export function createMediaStore(database:MediaDatabase=mediaDatabase){
   if(paused)await audit(tx,paused,'automatic_query_paused',{reason:'recovery_window_exceeded',windowHours:24});
   return null;
  };
+ const workerTransaction=<T>(mode:CreemTaskPayment['mode']|undefined,run:(tx:MediaExecutor)=>Promise<T>)=>database.transaction(async tx=>{
+  if(mode)await tx.execute(sql`SELECT set_config('framekoi.creem_worker_mode',${mode},true)`);
+  return run(tx);
+ });
+ const startSubmission=async(tx:MediaExecutor,t:TaskRecord)=>{
+  const [r]=await rows<TaskRecord>(tx,sql`UPDATE media_tasks SET status='submitting',submission_id=${randomUUID()},submission=${JSON.stringify({prompt:t.request.prompt,payloadHash:t.request_hash})}::jsonb,submission_intent_at=now(),state_version=state_version+1,updated_at=now(),next_action_at=now()+interval '60 seconds' WHERE id=${t.id}::uuid AND status='reserved' AND credit_state='reserved' AND ${leaseWhere(t)} RETURNING *`);
+  if(r)await audit(tx,r,'submission_intent');return r??null;
+ };
  const store={
  database,
  async ready(){try{const [r]=await database.execute(sql`SELECT to_regclass('public.media_tasks') IS NOT NULL AND to_regclass('public.media_inputs') IS NOT NULL AND to_regclass('public.media_task_events') IS NOT NULL AS ready`);if(typeof r?.ready!=='boolean')throw Error('invalid_readiness');return r.ready}catch{throw new MediaFault('media_unavailable',503)}},
@@ -52,36 +62,66 @@ export function createMediaStore(database:MediaDatabase=mediaDatabase){
  async read(user:string,id:string){const t=await get(database,id);return t?.user_id===user?t:null},
  async input(user:string,id:string){return (await rows<InputRecord>(database,sql`SELECT * FROM media_inputs WHERE id=${id}::uuid AND user_id=${user}::uuid`))[0]??null},
  async inputHashes(user:string,request:MediaRequest){const hashes:string[]=[];for(const id of request.inputIds){const i=await store.input(user,id);if(!i||i.status!=='ready')throw new MediaFault('input_not_found',404);hashes.push(i.verified_sha256!)}return hashes},
- async create(user:string,key:string,request:MediaRequest,hash:string,quote:MediaQuote){
+ async create(user:string,key:string,request:MediaRequest,hash:string,quote:MediaQuote,payment?:Pick<CreemTaskPayment,'mode'|'accountId'|'moderationId'>){
   if(!/^[\w-]{16,128}$/.test(key))throw new MediaFault('invalid_idempotency_key');
+  if(payment&&(request.mediaType!=='video'||request.model!=='grok-imagine-video-1.5'||!['text_to_video','image_to_video'].includes(request.mode)))throw new MediaFault('media_mode_unavailable',503);
   validateEconomics(quote);if(quote.userId!==user||quote.payloadHash!==hash)throw new MediaFault('invalid_quote');
   return database.transaction(async tx=>{
-   await lockMediaBalance(tx,user);
+   if(payment)await lockAccountData(tx,user);else await lockMediaBalance(tx,user);
    const old=await replay(tx,user,key,request,hash);if(old)return {task:old,replayed:true};
+   if(payment){
+    const [hold]=await tx.execute(sql`SELECT 1 FROM creem_wallet_orders w JOIN orders o ON o.id=w.order_id WHERE o.user_id=${user}::uuid AND w.mode=${payment.mode} AND w.account_id=${payment.accountId} AND o.status IN ('refund_review','refunded') LIMIT 1`);
+    if(hold)throw new MediaFault('media_wallet_under_review',503);
+   }
    if(quote.expiresAt<=Date.now())throw new MediaFault('quote_expired');
    for(const id of request.inputIds){const [i]=await tx.execute(sql`SELECT id FROM media_inputs WHERE user_id=${user}::uuid AND id=${id}::uuid AND status='ready' AND expires_at>now() FOR SHARE`);if(!i)throw new MediaFault('input_not_found',404)}
    const usage=await reserveMediaBudget(tx,quote.providerUpperCents,quote.dailyCapCents);if(!usage)throw new MediaFault('media_budget_unavailable',503);
    const id=randomUUID();
-   const [task]=await rows<TaskRecord>(tx,sql`INSERT INTO media_tasks(id,user_id,media_type,provider_account_ref,model,mode,request,request_hash,client_intent_id,client_idempotency_key,input_id,quote,credits_quoted,provider_upper_cents,budget_usage_date,budget_reserved_at,status,credit_state,credits_reserved_at) VALUES(${id},${user},${request.mediaType},${quote.providerAccountRef},${request.model},${request.mode},${JSON.stringify(request)}::jsonb,${hash},${request.clientIntentId},${key},${request.inputIds[0]??null},${JSON.stringify(quote)}::jsonb,${quote.credits},${quote.providerUpperCents},${usage}::date,now(),'reserved','reserved',now()) RETURNING *`);
-   await reserveMediaCredits(tx,user,id,quote.credits);await audit(tx,task,'reserved');return {task,replayed:false};
+   const [task]=await rows<TaskRecord>(tx,sql`INSERT INTO media_tasks(id,user_id,media_type,provider_account_ref,model,mode,request,request_hash,client_intent_id,client_idempotency_key,input_id,quote,credits_quoted,provider_upper_cents,budget_usage_date,budget_reserved_at,status,credit_state,credits_reserved_at${payment?sql`,creem_payment`:sql``}) VALUES(${id},${user},${request.mediaType},${quote.providerAccountRef},${request.model},${request.mode},${JSON.stringify(request)}::jsonb,${hash},${request.clientIntentId},${key},${request.inputIds[0]??null},${JSON.stringify(quote)}::jsonb,${quote.credits},${quote.providerUpperCents},${usage}::date,now(),'reserved','reserved',now()${payment?sql`,${JSON.stringify(payment)}::jsonb`:sql``}) RETURNING *`);
+   if(!payment)await reserveMediaCredits(tx,user,id,quote.credits);
+   await audit(tx,task,payment?'creem_debit_pending':'reserved');return {task,replayed:false};
   });
  },
- async claimDue(){return database.transaction(async tx=>{
-  const [t]=await rows<TaskRecord>(tx,sql`UPDATE media_tasks SET lease_token=${randomUUID()},lease_expires_at=clock_timestamp()+(${150}*interval '1 second'),state_version=state_version+1 WHERE id IN (SELECT id FROM media_tasks WHERE next_action_at<=now() AND credit_state='reserved' AND status IN ('reserved','submitting','waiting','storing','reconciling') AND (lease_expires_at IS NULL OR lease_expires_at<=now()) ORDER BY next_action_at,id FOR UPDATE SKIP LOCKED LIMIT 1) RETURNING *`);
+ async claimDue(mode?:CreemTaskPayment['mode']){return workerTransaction(mode,async tx=>{
+  const [t]=await rows<TaskRecord>(tx,sql`UPDATE media_tasks SET lease_token=${randomUUID()},lease_expires_at=clock_timestamp()+(${150}*interval '1 second'),state_version=state_version+1 WHERE id IN (SELECT id FROM media_tasks WHERE next_action_at<=now() ${mode?sql`AND (creem_payment IS NULL OR creem_payment->>'mode'=${mode})`:sql``} AND credit_state='reserved' AND status IN ('reserved','submitting','waiting','storing','reconciling') AND (lease_expires_at IS NULL OR lease_expires_at<=now()) ORDER BY next_action_at,id FOR UPDATE SKIP LOCKED LIMIT 1) RETURNING *`);
   return t?recoveryGate(tx,t):null;
  })},
- async claim(id:string,leased?:TaskRecord){return database.transaction(async tx=>{
+ async claim(id:string,leased?:TaskRecord,mode?:CreemTaskPayment['mode']){return workerTransaction(mode,async tx=>{
   let t:TaskRecord|null;
-  if(leased){t=await get(tx,id,true);if(!owns(t,leased))return null}
+  if(leased){t=await get(tx,id,true);if(!owns(t,leased)||t?.creem_payment&&t.creem_payment.mode!==mode)return null}
   else {
    const [acquired]=await rows<TaskRecord>(tx,sql`UPDATE media_tasks SET lease_token=${randomUUID()},lease_expires_at=clock_timestamp()+(${150}*interval '1 second'),state_version=state_version+1 WHERE id=${id}::uuid AND credit_state='reserved' AND status IN ('reserved','submitting','waiting','storing','reconciling') AND (lease_expires_at IS NULL OR lease_expires_at<=now()) RETURNING *`);t=acquired??null;
   }
   if(!t)return null;t=await recoveryGate(tx,t);if(!t)return null;
-  if(t.status!=='reserved')return {task:t,submit:false};
-  const [r]=await rows<TaskRecord>(tx,sql`UPDATE media_tasks SET status='submitting',submission_id=${randomUUID()},submission=${JSON.stringify({prompt:t.request.prompt,payloadHash:t.request_hash})}::jsonb,submission_intent_at=now(),state_version=state_version+1,updated_at=now(),next_action_at=now()+interval '60 seconds' WHERE id=${id}::uuid AND credit_state='reserved' AND ${leaseWhere(t)} RETURNING *`);
-  if(!r)return null;await audit(tx,r,'submission_intent');return {task:r,submit:true};
+  if(t.status!=='reserved'||t.creem_payment)return {task:t,submit:false};
+  const r=await startSubmission(tx,t);
+  return r?{task:r,submit:true}:null;
  })},
- async release(t:TaskRecord){return database.transaction(async tx=>{
+ async startCreemSubmission(t:TaskRecord){return workerTransaction(t.creem_payment?.mode,async tx=>{
+  if(!t.creem_payment?.debitId||!await store.hasCurrentBudget(t,tx))return null;
+  return startSubmission(tx,t);
+ })},
+ async hasCurrentBudget(t:TaskRecord,tx:MediaExecutor=database){
+  const [current]=await tx.execute(sql`SELECT 1 FROM media_tasks WHERE id=${t.id} AND budget_usage_date=(timezone('Asia/Shanghai',now()))::date AND ${leaseWhere(t)}`);
+  return Boolean(current);
+ },
+ async markCreemDebitAttempt(t:TaskRecord){return workerTransaction(t.creem_payment?.mode,async tx=>{
+  const [r]=await rows<TaskRecord>(tx,sql`UPDATE media_tasks SET creem_payment=creem_payment||jsonb_build_object('debitAttempted',true),state_version=state_version+1,updated_at=now() WHERE id=${t.id} AND status='reserved' AND credit_state='reserved' AND creem_payment IS NOT NULL AND NOT creem_payment?'debitAttempted' AND budget_usage_date=(timezone('Asia/Shanghai',now()))::date AND ${leaseWhere(t)} RETURNING *`);
+  if(r)await audit(tx,r,'creem_debit_attempted');return r??null;
+ })},
+ async markCreemDebit(t:TaskRecord,debitId:string){return workerTransaction(t.creem_payment?.mode,async tx=>{
+  const [r]=await rows<TaskRecord>(tx,sql`UPDATE media_tasks SET creem_payment=creem_payment||jsonb_build_object('debitId',${debitId}::text),state_version=state_version+1,updated_at=now(),next_action_at=now() WHERE id=${t.id} AND status='reserved' AND credit_state='reserved' AND creem_payment IS NOT NULL AND creem_payment->>'debitId' IS NULL AND ${leaseWhere(t)} RETURNING *`);
+  if(r)await audit(tx,r,'creem_debited');return r??null;
+ })},
+ async deferCreemPayment(t:TaskRecord){return workerTransaction(t.creem_payment?.mode,async tx=>{
+  const [r]=await rows<TaskRecord>(tx,sql`UPDATE media_tasks SET next_action_at=now()+interval '60 seconds',state_version=state_version+1,updated_at=now() WHERE id=${t.id} AND credit_state='reserved' AND creem_payment IS NOT NULL AND ${leaseWhere(t)} RETURNING *`);
+  if(r)await audit(tx,r,'creem_payment_unconfirmed');return r??null;
+ })},
+ async requestCreemReversal(t:TaskRecord,code:string){return workerTransaction(t.creem_payment?.mode,async tx=>{
+  const [r]=await rows<TaskRecord>(tx,sql`UPDATE media_tasks SET status='reconciling',error_code=${code},reconcile_stage='accounting',state_version=state_version+1,updated_at=now(),next_action_at=now() WHERE id=${t.id} AND credit_state='reserved' AND result_locator IS NULL AND creem_payment->>'debitId' IS NOT NULL AND ${leaseWhere(t)} RETURNING *`);
+  if(r)await audit(tx,r,'creem_reversal_pending');return r??null;
+ })},
+ async release(t:TaskRecord){return workerTransaction(t.creem_payment?.mode,async tx=>{
   const current=await get(tx,t.id,true);if(!owns(current,t))return null;
   const [r]=await rows<TaskRecord>(tx,sql`UPDATE media_tasks SET lease_token=null,lease_expires_at=null WHERE id=${t.id}::uuid AND ${leaseWhere(t)} RETURNING *`);return r??null;
  })},
@@ -89,7 +129,7 @@ export function createMediaStore(database:MediaDatabase=mediaDatabase){
   const auditIdentityConflict=(tx:MediaExecutor,current:TaskRecord)=>audit(tx,current,'late_identity_conflict',{
    responseHash:canonicalHash({taskId:patch.taskId,locator:patch.locator}),expectedVersion:t.state_version
   });
-  return database.transaction(async tx=>{
+  return workerTransaction(t.creem_payment?.mode,async tx=>{
    const current=await get(tx,t.id,true);if(!current||!owns(current,t))return null;
    // 旧租约或旧版本的晚肯定响应不自动补写；未知原ID走受控人工核对。
    const sameSubmission=Boolean(t.submission_id&&current.submission_id===t.submission_id&&t.submission&&current.submission&&current.submission.payloadHash===current.request_hash&&t.submission.payloadHash===t.request_hash&&canonicalHash(current.submission)===canonicalHash(t.submission)&&current.user_id===t.user_id&&current.request_hash===t.request_hash&&current.model===t.model&&current.mode===t.mode&&current.provider===t.provider&&current.provider_account_ref===t.provider_account_ref&&canonicalHash(current.request)===canonicalHash(t.request));
@@ -115,20 +155,29 @@ export function createMediaStore(database:MediaDatabase=mediaDatabase){
    throw error;
   });
  },
- async complete(t:TaskRecord,result:StoredResult){return database.transaction(async tx=>{
+ async complete(t:TaskRecord,result:StoredResult){return workerTransaction(t.creem_payment?.mode,async tx=>{
   const current=await get(tx,t.id,true);if(!owns(current,t))return null;
   const [r]=await rows<TaskRecord>(tx,sql`UPDATE media_tasks SET status='done',credit_state='settled',credits_settled_at=now(),result_key=${result.key},result_mime=${result.mime},result_bytes=${result.bytes},result_sha256=${result.sha256},error_code=null,reconcile_stage=null,state_version=state_version+1,updated_at=now(),next_action_at=null,lease_token=null,lease_expires_at=null WHERE id=${t.id} AND state_version=${t.state_version} AND credit_state='reserved' AND result_locator IS NOT NULL AND ${leaseWhere(t)} RETURNING *`);
   if(r)await audit(tx,r,'done');return r??null;
  })},
- async fail(t:TaskRecord,code:string){return database.transaction(async tx=>{
+ async fail(t:TaskRecord,code:string,reversalId?:string){return workerTransaction(t.creem_payment?.mode,async tx=>{
   const current=await get(tx,t.id,true);if(!current||!owns(current,t))return null;
-  await lockMediaBalance(tx,t.user_id);
-  if(current.state_version!==t.state_version||current.credit_state!=='reserved'||current.result_locator){await audit(tx,current,'late_failure_ignored');return null}
-  const total=await refundMediaCredits(tx,t.user_id,t.id);if(total!==current.credits_quoted)throw new Error('media_consumptions_out_of_sync');
-  const [r]=await rows<TaskRecord>(tx,sql`UPDATE media_tasks SET status='refunded',credit_state='refunded',credits_refunded_at=now(),error_code=${code},reconcile_stage=null,state_version=state_version+1,updated_at=now(),next_action_at=null,lease_token=null,lease_expires_at=null WHERE id=${t.id} AND ${leaseWhere(t)} RETURNING *`);if(!r)throw new MediaFault('media_lease_lost',409);await audit(tx,r,'refunded');return r;
+  if(current.credit_state!=='reserved'||current.result_locator){await audit(tx,current,'late_failure_ignored');return null}
+  const payment=current.creem_payment;
+  const rejected=Boolean(payment&&!payment.debitId&&current.status==='reserved'&&(code==='insufficient_credits'||!payment.debitAttempted&&['media_budget_expired','media_generation_unavailable'].includes(code)));
+  if(payment&&!rejected&&!(reversalId&&payment.debitId&&current.reconcile_stage==='accounting'))return null;
+  if(!payment){
+   await lockMediaBalance(tx,t.user_id);
+   const total=await refundMediaCredits(tx,t.user_id,t.id);if(total!==current.credits_quoted)throw new Error('media_consumptions_out_of_sync');
+  }
+  const settlement=rejected?sql`status='failed',credit_state='none'`:sql`status='refunded',credit_state='refunded',credits_refunded_at=now()`;
+  const reversal=payment&&reversalId?sql`,creem_payment=creem_payment||jsonb_build_object('reversalId',${reversalId}::text)` :sql``;
+  const [r]=await rows<TaskRecord>(tx,sql`UPDATE media_tasks SET ${settlement}${reversal},error_code=${code},reconcile_stage=null,state_version=state_version+1,updated_at=now(),next_action_at=null,lease_token=null,lease_expires_at=null WHERE id=${t.id} AND ${leaseWhere(t)} RETURNING *`);
+  if(!r)throw new MediaFault('media_lease_lost',409);
+  await audit(tx,r,rejected?'creem_debit_rejected':'refunded');return r;
  })},
- async due(limit=20){if(!Number.isInteger(limit)||limit<1||limit>100)throw new MediaFault('invalid_scan_limit');return database.transaction(async tx=>{
-  const leased=await rows<TaskRecord>(tx,sql`UPDATE media_tasks SET lease_token=${randomUUID()},lease_expires_at=clock_timestamp()+(${150}*interval '1 second'),state_version=state_version+1 WHERE id IN (SELECT id FROM media_tasks WHERE next_action_at<=now() AND credit_state='reserved' AND status IN ('reserved','submitting','waiting','storing','reconciling') AND (lease_expires_at IS NULL OR lease_expires_at<=now()) ORDER BY next_action_at,id FOR UPDATE SKIP LOCKED LIMIT ${limit}) RETURNING *`);
+ async due(limit=20,mode?:CreemTaskPayment['mode']){if(!Number.isInteger(limit)||limit<1||limit>100)throw new MediaFault('invalid_scan_limit');return workerTransaction(mode,async tx=>{
+  const leased=await rows<TaskRecord>(tx,sql`UPDATE media_tasks SET lease_token=${randomUUID()},lease_expires_at=clock_timestamp()+(${150}*interval '1 second'),state_version=state_version+1 WHERE id IN (SELECT id FROM media_tasks WHERE next_action_at<=now() ${mode?sql`AND (creem_payment IS NULL OR creem_payment->>'mode'=${mode})`:sql``} AND credit_state='reserved' AND status IN ('reserved','submitting','waiting','storing','reconciling') AND (lease_expires_at IS NULL OR lease_expires_at<=now()) ORDER BY next_action_at,id FOR UPDATE SKIP LOCKED LIMIT ${limit}) RETURNING *`);
   const due:TaskRecord[]=[];for(const t of leased)if(await recoveryGate(tx,t))due.push(t);return due;
  })},
  audit

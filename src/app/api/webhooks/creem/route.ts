@@ -1,6 +1,7 @@
 import crypto from "node:crypto";
 import { NextResponse } from "next/server";
 import { getPlan, planByCreemProductId } from "@/lib/payments/plans";
+import { mediaUuid } from "@/lib/media-contracts";
 import { boundedBody } from "@/lib/platform-billing-security";
 
 export const runtime = "nodejs";
@@ -34,8 +35,6 @@ export async function POST(request: Request) {
       const plan = productId ? planByCreemProductId(productId) : null;
       const metadataPlan = metadata.planId === undefined ? plan : typeof metadata.planId === "string" ? getPlan(metadata.planId) : null;
       const userId = identifier(metadata.userId), providerOrderId = identifier(order.id);
-      const transactions = [order.transaction === undefined ? undefined : nestedId(order.transaction), object.transaction_id === undefined ? undefined : identifier(object.transaction_id), object.transaction === undefined ? undefined : nestedId(object.transaction)].filter((_, index) => [order.transaction, object.transaction_id, object.transaction][index] !== undefined);
-      if (!transactions.length || transactions.some(value => !value) || new Set(transactions).size !== 1) return reply({ code: "transaction_identity_invalid" }, 400);
       const attemptId = metadata.attemptId;
       if (attemptId !== undefined && (typeof attemptId !== "string" || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(attemptId))) return reply({ code: "attempt_identity_invalid" }, 400);
       const amount = order.amount, currency = order.currency;
@@ -44,10 +43,40 @@ export async function POST(request: Request) {
         (object.amount !== undefined && object.amount !== amount) ||
         (object.currency !== undefined && object.currency !== currency) ||
         (object.order_id !== undefined && object.order_id !== providerOrderId)) return reply({ code: "unresolvable" }, 400);
+      const fullDiscount = plan.wallet === "generation" && order.amount_paid === 0 && order.amount_due === 0 &&
+        order.discount_amount === amount && Boolean(nestedId(order.discount) ?? nestedId(object.discount));
+      const rawTransactions = [order.transaction, object.transaction_id, object.transaction];
+      const transactions = rawTransactions.flatMap((value, index) => value === undefined || fullDiscount && value === null
+        ? [] : [index === 1 ? identifier(value) : nestedId(value)]);
+      if (transactions.some(value => !value) || new Set(transactions).size > 1 || !fullDiscount && !transactions.length) {
+        return reply({ code: "transaction_identity_invalid" }, 400);
+      }
+      const paid = plan.wallet === "generation" ? order.amount_paid : amount;
+      if (typeof paid !== "number" || !Number.isSafeInteger(paid) || paid < 0 || plan.wallet === "generation" &&
+        (!fullDiscount && paid === 0 || order.amount_due !== undefined && order.amount_due !== paid)) {
+        return reply({ code: "order_payment_invalid" }, 400);
+      }
+      let wallet;
+      if (plan.wallet === "generation") {
+        const customerId = nestedId(object.customer), requestId = identifier(object.request_id);
+        if (!attemptId || !mediaUuid.test(userId) || !customerId || !requestId ||
+            order.status !== "paid" || object.status !== "completed" ||
+            (order.customer !== undefined && nestedId(order.customer) !== customerId) ||
+            (order.product !== undefined && nestedId(order.product) !== productId)) return reply({ code: "wallet_order_invalid" }, 400);
+        const { creemMediaClient } = await import("@/lib/payments/creem-media-payment");
+        const client = creemMediaClient();
+        if (!client || object.mode !== client.mode || (order.mode !== undefined && order.mode !== client.mode)) {
+          return reply({ code: "wallet_environment_unavailable" }, 503);
+        }
+        const account = await client.generation.readWallet(customerId, userId);
+        if (!account) return reply({ code: "wallet_credit_pending" }, 503);
+        const creditId = await client.generation.readOrderCredit(providerOrderId, account.accountId, plan.credits);
+        wallet = { mode: client.mode, customerId, accountId: account.accountId, creditId, requestId };
+      }
       const { grantPurchaseCredits } = await import("@/lib/payments/handlers");
       await grantPurchaseCredits({ provider: "creem", eventId, providerOrderId,
         providerTransactionId: transactions[0], productId, ...(attemptId ? { attemptId: attemptId as string } : {}),
-        userId, planId: plan.id, credits: plan.credits, amountCents: plan.priceUsd * 100, currency: "USD" });
+        userId, planId: plan.id, credits: plan.credits, amountCents: paid, currency: "USD", ...(wallet ? { wallet } : {}) });
       return reply({ received: true });
     }
     if (eventType === "refund.created" || eventType === "dispute.created") {

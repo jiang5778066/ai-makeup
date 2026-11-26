@@ -1,4 +1,4 @@
-import {MEDIA_VIDEO_SECONDS} from './media-video-contract';
+import {MEDIA_FIRST_FRAME_MAX_BYTES,MEDIA_FIRST_FRAME_MIME_TYPES,MEDIA_VIDEO_SECONDS} from './media-video-contract';
 import { MediaFault, mediaUuid, strictObject, type MediaEconomics, type MediaMode, type MediaRequest } from './media-contracts';
 export const mediaModes:MediaMode[]=['text_to_image','image_to_image','text_to_video','image_to_video'];
 export const MEDIA_PROMPT_LIMIT = 3800;
@@ -21,7 +21,7 @@ export function normalizeMediaRequest(value:unknown):MediaRequest {
 export type MediaCatalog = { consentVersion:string; enabled:boolean; tariffs:Partial<Record<MediaMode,MediaEconomics>>; adapterModes:readonly MediaMode[] };
 // 未获准的真实价目、预算和适配器不注册；测试只经构造函数显式注入。
 export const closedMediaCatalog:MediaCatalog=Object.freeze({consentVersion:'media-v1',enabled:false,tariffs:{},adapterModes:[]});
-export const mediaCapabilities=(catalog:MediaCatalog=closedMediaCatalog)=>mediaModes.map(mode=>({id:mode,mode,mediaType:mode.endsWith('_image')?'image':'video',model:mode.endsWith('_image')?'gpt-image-2':'grok-imagine-video-1.5',parameters:mode.endsWith('_image')?{quality:['1k'],size:['2:3'],n:[1]}:{durationSeconds:[MEDIA_VIDEO_SECONDS],resolution:['480p']},input:{count:mode.startsWith('image_to_')?1:0,mimeTypes:['image/png','image/jpeg','image/webp'],maxBytes:8388608},enabled:Boolean(catalog.enabled&&catalog.tariffs[mode]&&catalog.adapterModes.includes(mode)),unavailableReason:catalog.enabled?'media_unconfigured':'media_disabled'}));
+export const mediaCapabilities=(catalog:MediaCatalog=closedMediaCatalog)=>mediaModes.map(mode=>({id:mode,mode,mediaType:mode.endsWith('_image')?'image':'video',model:mode.endsWith('_image')?'gpt-image-2':'grok-imagine-video-1.5',parameters:mode.endsWith('_image')?{quality:['1k'],size:['2:3'],n:[1]}:{durationSeconds:[MEDIA_VIDEO_SECONDS],resolution:['480p']},input:{count:mode.startsWith('image_to_')?1:0,mimeTypes:mode==='image_to_video'?[...MEDIA_FIRST_FRAME_MIME_TYPES]:['image/png','image/jpeg','image/webp'],maxBytes:mode==='image_to_video'?MEDIA_FIRST_FRAME_MAX_BYTES:8388608},enabled:Boolean(catalog.enabled&&catalog.tariffs[mode]&&catalog.adapterModes.includes(mode)),unavailableReason:catalog.enabled?'media_unconfigured':'media_disabled'}));
 export function economicsFor(catalog:MediaCatalog,request:MediaRequest) {
  const e=catalog.tariffs[request.mode];
  if(!catalog.enabled||!catalog.adapterModes.includes(request.mode)||!e)throw new MediaFault('media_pricing_unavailable',503);

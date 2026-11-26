@@ -48,7 +48,7 @@ it.each(cases)("双语工具 $id 固定实际模式并使用自己的规范地�
     const panel = within(workspace).getByRole("region", { name: zh ? "本站生成" : "Site generation" });
     expect(within(panel).getByRole("button", { name: zh ? "获取报价" : "Get quote" })).toBeDisabled();
     expect(document.querySelector('input[type="file"]')?.getAttribute("accept") ?? null)
-      .toBe(id === "image-to-video" ? "image/png,image/jpeg,image/webp" : null);
+      .toBe(id === "image-to-video" ? "image/jpeg,image/png" : null);
     expect(screen.getByRole("textbox", { name: zh ? "提示词" : "Prompt" })).toHaveAttribute("maxlength", "3800");
     expect(document.querySelector(".platform-generator-video-track")).toBeNull();
     expect(screen.getByRole("link", { name: zh ? "我的作品" : "My Creations" })).toHaveAttribute("href", `${zh ? "/zh-CN" : ""}/my-creations`);

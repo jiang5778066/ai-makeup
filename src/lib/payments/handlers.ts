@@ -4,12 +4,15 @@ import { db } from "@/db/client";
 import {
   billingCheckoutAttempts,
   creditBalances,
+  creemCustomerBindings,
+  creemWalletOrders,
   creditGrants,
   creditsLedger,
   orders,
   webhookEvents
 } from "@/db/schema";
 import { ensureBillingPersistence } from "@/lib/platform-billing-persistence";
+import { lockAccountData } from "@/lib/account-data-lock";
 import { isCreditLotFullyUnused } from "@/lib/credit-lots";
 
 export type Provider = "creem";
@@ -21,6 +24,7 @@ export type CheckoutGrant = {
   providerTransactionId?: string;
   attemptId?: string;
   productId?: string;
+  wallet?: { mode: "test" | "prod"; customerId: string; accountId: string; creditId: string; requestId: string };
   userId: string;
   planId: string;
   credits: number;
@@ -43,35 +47,56 @@ async function recordEvent(tx: Transaction, provider: Provider, eventId: string,
 export async function grantPurchaseCredits(
   grant: CheckoutGrant
 ): Promise<"granted" | "duplicate" | "already_recorded"> {
-  if (!grant.providerTransactionId || grant.providerTransactionId.length > 255 || /[\x00-\x20]/.test(grant.providerTransactionId)) throw new Error("transaction_required");
+  const transactionId = grant.providerTransactionId ?? null;
+  if (transactionId ? transactionId.length > 255 || /[\x00-\x20]/.test(transactionId) : !grant.wallet || grant.amountCents !== 0) {
+    throw new Error("transaction_required");
+  }
+  if (grant.wallet && !grant.attemptId) throw new Error("attempt_required");
   await ensureBillingPersistence();
   const payloadIdentity = identity(["checkout.completed", grant.provider, grant.userId, grant.planId,
-    grant.providerOrderId, grant.providerTransactionId, grant.amountCents, grant.currency, grant.credits, grant.attemptId ?? null, grant.productId ?? null]);
+    grant.providerOrderId, grant.providerTransactionId, grant.amountCents, grant.currency, grant.credits, grant.attemptId ?? null, grant.productId ?? null, ...(grant.wallet ? [grant.wallet] : [])]);
   return db.transaction(async (tx) => {
     const freshEvent = await recordEvent(tx, grant.provider, grant.eventId, payloadIdentity);
     if (grant.attemptId) {
       const [attempt] = await tx.select().from(billingCheckoutAttempts).where(eq(billingCheckoutAttempts.id, grant.attemptId)).for("update");
       if (!attempt || attempt.userId !== grant.userId || attempt.provider !== grant.provider || attempt.planId !== grant.planId ||
+          (grant.wallet && attempt.requestId !== grant.wallet.requestId) ||
           attempt.status === "failed" || (attempt.providerOrderId !== null && attempt.providerOrderId !== grant.providerOrderId)) throw new Error("attempt_identity_conflict");
+    }
+    const wallet = grant.wallet;
+    if (wallet) {
+      const [binding] = await tx.select().from(creemCustomerBindings).where(and(
+        eq(creemCustomerBindings.userId, grant.userId), eq(creemCustomerBindings.mode, wallet.mode)
+      )).for('share');
+      if (!binding || binding.customerId !== wallet.customerId) throw new Error("wallet_customer_conflict");
     }
     const [order] = await tx.insert(orders).values({
       userId: grant.userId, provider: grant.provider, providerOrderId: grant.providerOrderId,
-      providerTransactionId: grant.providerTransactionId, planId: grant.planId, amountCents: grant.amountCents,
+      providerTransactionId: transactionId, planId: grant.planId, amountCents: grant.amountCents,
       currency: grant.currency, creditsAwarded: grant.credits, status: "completed"
     }).onConflictDoNothing().returning({ id: orders.id });
     if (!order) {
       const prior = await tx.select().from(orders).where(and(eq(orders.provider, grant.provider),
-        or(eq(orders.providerOrderId, grant.providerOrderId), eq(orders.providerTransactionId, grant.providerTransactionId!))));
+        or(eq(orders.providerOrderId, grant.providerOrderId), transactionId ? eq(orders.providerTransactionId, transactionId) : undefined)));
       if (prior.length !== 1 || prior[0].userId !== grant.userId || prior[0].providerOrderId !== grant.providerOrderId ||
-          prior[0].providerTransactionId !== grant.providerTransactionId || prior[0].planId !== grant.planId ||
+          prior[0].providerTransactionId !== transactionId || prior[0].planId !== grant.planId ||
           prior[0].amountCents !== grant.amountCents || prior[0].currency !== grant.currency || prior[0].creditsAwarded !== grant.credits) throw new Error("order_identity_conflict");
       const [binding] = await tx.select({ id: billingCheckoutAttempts.id }).from(billingCheckoutAttempts)
         .where(and(eq(billingCheckoutAttempts.provider, grant.provider), eq(billingCheckoutAttempts.providerOrderId, grant.providerOrderId))).limit(1);
       if ((binding?.id ?? null) !== (grant.attemptId ?? null)) throw new Error("attempt_identity_conflict");
+      if (wallet) {
+        const [receipt] = await tx.select().from(creemWalletOrders).where(eq(creemWalletOrders.orderId, prior[0].id));
+        if (!receipt || receipt.mode !== wallet.mode || receipt.customerId !== wallet.customerId ||
+            receipt.accountId !== wallet.accountId || receipt.creditId !== wallet.creditId) throw new Error("wallet_order_conflict");
+      }
       return freshEvent ? "already_recorded" : "duplicate";
     }
     if (!freshEvent) throw new Error("event_order_missing");
-    await tx.execute(sql`
+    if (wallet) {
+      const { mode, customerId, accountId, creditId } = wallet;
+      await tx.insert(creemWalletOrders).values({ orderId: order.id, mode, customerId, accountId, creditId });
+    } else {
+      await tx.execute(sql`
       INSERT INTO credit_balances (user_id, balance, updated_at)
       VALUES (${grant.userId}, ${grant.credits}, NOW())
       ON CONFLICT (user_id)
@@ -79,6 +104,7 @@ export async function grantPurchaseCredits(
     `);
     await tx.insert(creditsLedger).values({ userId: grant.userId, delta: grant.credits, reason: "purchase", refType: "order", refId: order.id });
     await tx.insert(creditGrants).values({ userId: grant.userId, sourceType: "purchase", sourceId: order.id, initialAmount: grant.credits, remaining: grant.credits });
+    }
     if (grant.attemptId) await tx.update(billingCheckoutAttempts).set({ status: "completed", providerOrderId: grant.providerOrderId, checkoutUrl: null, updatedAt: new Date() })
       .where(eq(billingCheckoutAttempts.id, grant.attemptId));
     return "granted";
@@ -126,6 +152,9 @@ export async function reverseCreditsForRefund(
       refund.providerOrderId ?? null, refund.providerTransactionId ?? null, refund.amountCents ?? null, refund.currency ?? null, refund.reviewOnly === true];
     const payloadIdentity = identity(canonical(candidate));
     const freshEvent = await recordEvent(tx, refund.provider, refund.eventId, payloadIdentity);
+    if (refund.reviewOnly && candidate.planId === "credits_100") {
+      await lockAccountData(tx, candidate.userId);
+    }
     const [order] = await tx.select().from(orders).where(eq(orders.id, candidate.id)).for("update");
     if (!order || identity(canonical(order)) !== payloadIdentity) throw new Error("refund_identity_conflict");
     if (!freshEvent) return "duplicate";

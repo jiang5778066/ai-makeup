@@ -55,6 +55,11 @@ export function CheckoutButtons({ planId, cta, locale = "en", available, navigat
       if (attempt?.status === "completed") {
         setRecover(false); setMessage(zh ? "本次付款已由服务端确认。需要更多积分时可主动再次购买。" : "The server confirmed this payment. You can choose to make a new purchase."); return;
       }
+      if (attempt?.status === "failed") {
+        setRecover(false);
+        setMessage(zh ? "本次未发起付款，可以重新购买。" : "No payment was started. You can try again.");
+        return;
+      }
       if (attempt?.status === "unknown" || attempt?.status === "submitting") {
         setRecover(true); setMessage(unknownMessage); return;
       }

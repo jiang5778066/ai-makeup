@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { getCurrentUser } from "@/lib/supabase/server";
+import { getPlan } from "@/lib/payments/plans";
 import { billingAvailable } from "@/lib/platform-billing-page";
 export const dynamic = "force-dynamic";
 const reply = (body: unknown, status = 200) => NextResponse.json(body, { status, headers: { "Cache-Control": "no-store" } });
@@ -19,9 +20,12 @@ export async function GET(request: Request) {
       return reply({ available, userId: user.id, attempt: row ? publicBillingAttempt(row) : null });
     }
     const { readOwnBillingOrder } = await import("@/lib/platform-billing-status");
-    const { getBalance } = await import("@/lib/credits");
     const order = orderId ? await readOwnBillingOrder(user.id, orderId) : null;
     if (orderId && !order) return reply({ code: "not_found" }, 404);
-    return reply({ available, userId: user.id, status: order?.status ?? "pending", credits: order?.credits ?? null, balance: await getBalance(user.id) });
+    const generation = order?.wallet || (!order && getPlan("credits_100")?.wallet === "generation");
+    const balance = generation
+      ? await (await import("@/lib/payments/creem-media-payment")).generationWalletBalance(user.id, order?.wallet ?? undefined)
+      : await (await import("@/lib/credits")).getBalance(user.id);
+    return reply({ available, userId: user.id, status: order?.status ?? "pending", credits: order?.credits ?? null, balance });
   } catch (error) { return reply({ code: error instanceof Error && error.message === "billing_migration_required" ? "billing_migration_required" : "billing_unavailable" }, 503); }
 }

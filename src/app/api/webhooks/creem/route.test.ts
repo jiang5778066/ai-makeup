@@ -1,8 +1,11 @@
 import crypto from "node:crypto";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const mockGrantPurchaseCredits = vi.fn();
 const mockReverseCreditsForRefund = vi.fn();
+const walletClient = vi.fn();
+vi.mock("@/lib/payments/creem-media-payment", () => ({ creemMediaClient: () => walletClient() }));
+afterEach(() => vi.unstubAllEnvs());
 
 vi.mock("@/lib/payments/handlers", () => ({
   grantPurchaseCredits: (...args: unknown[]) => mockGrantPurchaseCredits(...args),
@@ -96,3 +99,32 @@ it("未知事件明确忽略而不写入",async()=>{const{POST}=await import("./
 
 it.each([{}, {transaction_id:"conflict"},{transaction_id:{id:"transaction_1"}},{transaction:null},{transaction:42},{transaction:{id:"bad id"}}])("交易标识缺失或冲突安全拒绝 %j",async extra=>{const{POST}=await import("./route");const order:Record<string,unknown>={id:"order_1",amount:800,currency:"USD"};if(Object.keys(extra).length)order.transaction="transaction_1";const r=await POST(signedRequest({id:"invalid_alias",eventType:"checkout.completed",object:{product:{id:"prod_credits_100"},metadata:{userId:"user_1"},order,...extra}}));expect(r.status).toBe(400);expect(mockGrantPurchaseCredits).not.toHaveBeenCalled();});
 it("三个交易别名合法且一致才授额",async()=>{const{POST}=await import("./route");const r=await POST(signedRequest({id:"consistent_alias",eventType:"checkout.completed",object:{product:{id:"prod_credits_100"},metadata:{userId:"user_1"},order:{id:"order_1",transaction:{id:"transaction_1"},amount:800,currency:"USD"},transaction_id:"transaction_1",transaction:{id:"transaction_1"}}}));expect(r.status).toBe(200);expect(mockGrantPurchaseCredits).toHaveBeenCalledWith(expect.objectContaining({providerTransactionId:"transaction_1"}));});
+
+
+it.each([
+  { transaction: "tran_video", amount_paid: 800, amount_due: 800 },
+  { transaction: null, amount_paid: 0, amount_due: 0, discount: "disc_review", discount_amount: 800 },
+  { amount_paid: 0, amount_due: 0, discount: "disc_review", discount_amount: 800 },
+])("绑定钱包商品仅在 Creem 确认原订单入账后按实付记账 %j", async (payment) => {
+  vi.stubEnv("CREEM_PRODUCT_GENERATION_CREDITS_100", "prod_video");
+  const readWallet = vi.fn().mockResolvedValue({ accountId: "cca_video", balance: 109 });
+  const readOrderCredit = vi.fn().mockRejectedValueOnce(new Error("积分尚未入账")).mockResolvedValue("cct_order");
+  walletClient.mockReturnValue({ mode: "test", generation: { readWallet, readOrderCredit } });
+  const userId = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", attemptId = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
+  const event = { id: "evt_video", eventType: "checkout.completed", object: {
+    id: "ch_video", status: "completed", request_id: `checkout-${attemptId}`, mode: "test", customer: { id: "cust_video" },
+    product: { id: "prod_video" }, metadata: { userId, planId: "credits_100", attemptId },
+    order: { id: "ord_video", status: "paid", mode: "test", customer: "cust_video", product: "prod_video", amount: 800, currency: "USD", ...payment },
+  } };
+  const { POST } = await import("./route");
+  expect((await POST(signedRequest(event))).status).toBe(503);
+  expect(mockGrantPurchaseCredits).not.toHaveBeenCalled();
+  expect((await POST(signedRequest(event))).status).toBe(200);
+  expect(readWallet).toHaveBeenCalledWith("cust_video", userId);
+  expect(readOrderCredit).toHaveBeenCalledWith("ord_video", "cca_video", 100);
+  expect(mockGrantPurchaseCredits).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
+    userId, attemptId, providerOrderId: "ord_video", amountCents: payment.amount_paid, providerTransactionId: payment.transaction ?? undefined, wallet: {
+      mode: "test", customerId: "cust_video", accountId: "cca_video", creditId: "cct_order", requestId: `checkout-${attemptId}`
+    }
+  }));
+});

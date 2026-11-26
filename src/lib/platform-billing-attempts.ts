@@ -3,7 +3,7 @@ import { and, desc, eq, inArray } from "drizzle-orm";
 import { db } from "@/db/client";
 import { billingCheckoutAttempts } from "@/db/schema";
 import { ensureBillingPersistence } from "./platform-billing-persistence";
-import { createCreemCheckout } from "./payments/creem-checkout";
+import { CreemCheckoutNotSentError, createCreemCheckout } from "./payments/creem-checkout";
 import type { Plan } from "./payments/plans";
 import { trustedCheckoutUrl } from "./platform-billing-security";
 
@@ -40,12 +40,13 @@ export async function startBillingAttempt(args: { userId: string; email: string;
     return publicBillingAttempt(row);
   }
   let checkoutUrl: string | null = null;
+  let notSent = false;
   try {
     checkoutUrl = await createCreemCheckout({ ...args, requestId: inserted.requestId, attemptId: inserted.id });
     if (!trustedCheckoutUrl(checkoutUrl)) throw new Error("invalid_checkout_url");
-  } catch { checkoutUrl = null; }
+  } catch (error) { checkoutUrl = null; notSent = error instanceof CreemCheckoutNotSentError; }
   // webhook 可能先完成；旧成功/失败仅能从 submitting 转移，绝不降级 completed。
-  const [updated] = await db.update(billingCheckoutAttempts).set({ status: checkoutUrl ? "ready" : "unknown", checkoutUrl, updatedAt: new Date() })
+  const [updated] = await db.update(billingCheckoutAttempts).set({ status: checkoutUrl ? "ready" : notSent ? "failed" : "unknown", checkoutUrl, updatedAt: new Date() })
     .where(and(eq(billingCheckoutAttempts.id, id), eq(billingCheckoutAttempts.status, "submitting"))).returning();
   const row = updated ?? await readOwnBillingAttempt(args.userId, id);
   if (!row) throw new Error("attempt_reconciliation_required");

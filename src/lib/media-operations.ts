@@ -23,9 +23,16 @@ export function createMediaOperations(store:MediaStore,verify?:MediaOperationVer
    if(old){if(old.payload_identity!==identity)throw new MediaFault('operation_conflict',409);return {taskId:t.id,replayed:true}}
    if(t.lease_valid===true||t.state_version!==value.expectedVersion||t.credit_state!=='reserved'||t.status!=='reconciling'||t.result_locator)throw new MediaFault('operation_state_conflict',409);
    await lockMediaBalance(tx,t.user_id);
+   if(t.creem_payment){
+    if(!t.creem_payment.debitId||t.reconcile_stage==='accounting')throw new MediaFault('operation_state_conflict',409);
+    await tx.execute(sql`SELECT set_config('framekoi.creem_worker_mode',${t.creem_payment.mode},true)`);
+   }
    if(value.action==='bind_original'){
     if(t.provider_task_id||t.result_locator||!t.submission_id)throw new MediaFault('operation_state_conflict',409);
     const changed=await tx.execute(sql`UPDATE media_tasks SET provider_task_id=${value.providerTaskId!},status='waiting',reconcile_stage='query',lease_token=null,lease_expires_at=null,state_version=state_version+1,next_action_at=now(),updated_at=now() WHERE id=${t.id} AND state_version=${value.expectedVersion} AND credit_state='reserved' AND (lease_expires_at IS NULL OR lease_expires_at<=clock_timestamp()) RETURNING id`);if(!changed.length)throw new MediaFault('operation_state_conflict',409);
+   }else if(t.creem_payment){
+    const changed=await tx.execute(sql`UPDATE media_tasks SET error_code='operator_confirmed_failure',reconcile_stage='accounting',lease_token=null,lease_expires_at=null,state_version=state_version+1,next_action_at=now(),updated_at=now() WHERE id=${t.id} AND state_version=${value.expectedVersion} RETURNING id`);
+    if(!changed.length)throw new MediaFault('operation_state_conflict',409);
    }else{
     const amount=await refundMediaCredits(tx,t.user_id,t.id);if(amount!==t.credits_quoted)throw new Error('media_consumptions_out_of_sync');
     const changed=await tx.execute(sql`UPDATE media_tasks SET status='refunded',credit_state='refunded',credits_refunded_at=now(),error_code='operator_confirmed_failure',reconcile_stage=null,lease_token=null,lease_expires_at=null,state_version=state_version+1,next_action_at=null,updated_at=now() WHERE id=${t.id} AND state_version=${value.expectedVersion} AND credit_state='reserved' AND (lease_expires_at IS NULL OR lease_expires_at<=clock_timestamp()) RETURNING id`);if(!changed.length)throw new MediaFault('operation_state_conflict',409);

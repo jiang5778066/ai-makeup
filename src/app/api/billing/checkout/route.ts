@@ -10,6 +10,9 @@ export async function POST(request: Request) {
   if (!isCheckoutEnabled()) return reply("checkout_disabled", 503);
   const config = billingConfiguration();
   if (!config) return reply("checkout_unconfigured", 503);
+  if (config.plan.wallet === "generation" && !(await import("@/lib/media-runtime")).getMediaRuntime().catalog.enabled) {
+    return reply("checkout_unconfigured", 503);
+  }
   const { siteUrl } = config;
   const origin = request.headers.get("origin"), referer = request.headers.get("referer");
   let source: string | null = origin;

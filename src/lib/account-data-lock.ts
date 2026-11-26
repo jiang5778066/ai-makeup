@@ -1,6 +1,6 @@
-import { sql } from "drizzle-orm";
+import { sql, type SQL } from "drizzle-orm";
 
-type Executor = Pick<typeof import("@/db/client").db, "execute">;
+type Executor = { execute(query: SQL): PromiseLike<unknown> };
 
 export async function lockAccountData(tx: Executor, userId: string) {
   await tx.execute(sql`SET LOCAL lock_timeout = '5s'`);

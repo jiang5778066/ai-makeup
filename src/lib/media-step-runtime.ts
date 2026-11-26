@@ -14,8 +14,8 @@ export async function runMediaDatabaseStep(signal:AbortSignal):Promise<{processe
   const r=getMediaRuntime(),scoped=createMediaStepDatabase(signal),store=createMediaStore(scoped.database);
   try{
    if(!await store.ready())throw Error('media_schema_unavailable');checkMediaExecution();
-   const task=await store.claimDue();if(!task)return {processed:false};
-   const processed=await createMediaProcessor(store,r.providers,r.storage,{singleStep:true,signal})(task.id,task);
+   const task=await store.claimDue(r.creemMode);if(!task)return {processed:false};
+   const processed=await createMediaProcessor(store,r.providers,r.storage,{singleStep:true,signal,creem:r.creem,creemMode:r.creemMode,canStart:r.canStart})(task.id,task);
    return {processed};
   }finally{await scoped.close()}
  });

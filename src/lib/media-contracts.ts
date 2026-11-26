@@ -9,7 +9,9 @@ export type MediaEconomics = { tariffVersion:string; credits:number; providerUpp
 export type MediaQuote = MediaEconomics & { version:1; quoteId:string; userId:string; payloadHash:string; expiresAt:number };
 export type MediaStatus = 'preparing'|'reserved'|'submitting'|'waiting'|'storing'|'reconciling'|'done'|'failed'|'refunded';
 export type MediaStage = 'submission'|'query'|'storage'|'accounting';
+export type CreemTaskPayment = { mode:'test'|'prod'; accountId:string; moderationId:string; debitAttempted?:true; debitId?:string; reversalId?:string };
 export type TaskRecord = {
+ creem_payment?:CreemTaskPayment|null;
  id:string; user_id:string; request:MediaRequest; quote:MediaQuote; request_hash:string; client_intent_id:string; client_idempotency_key:string;
  media_type:'image'|'video'; provider:string; provider_account_ref:string; model:string; mode:MediaMode; input_id:string|null;
  status:MediaStatus; credit_state:'none'|'reserved'|'settled'|'refunded'; credits_quoted:number; state_version:number; error_code:string|null; reconcile_stage:MediaStage|null;

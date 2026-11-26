@@ -1,4 +1,4 @@
-import {MEDIA_VIDEO_SECONDS} from './media-video-contract';
+import {MEDIA_FIRST_FRAME_MAX_BYTES,MEDIA_FIRST_FRAME_MIME_TYPES,MEDIA_VIDEO_SECONDS} from './media-video-contract';
 import {validMediaUpload,type MediaInputUploadDTO} from './media-upload';
 import type {MediaRequest,MediaStatus} from './media-contracts';
 import type {Locale} from './i18n';
@@ -146,6 +146,11 @@ export class MediaGenerationController{
  async quote(){
   const d=this.draftValue;if(!d||!this.accountActive()||this.lock||this.intent||this.state.task||this.state.refreshUnknown||this.inputNeedsSelection()||!this.available()||!this.state.selected||!this.state.consent)return;
   const prompt=normalizePrompt(d.prompt);if(!prompt||prompt.length>3800||d.files.length!==(inputMode(d.mode)?1:0)){this.set({error:'invalid_input'});return}
+  if(d.mode==='image_to_video'){
+   const frame=d.files[0];
+   if(!MEDIA_FIRST_FRAME_MIME_TYPES.some(mime=>mime===frame.type)){this.set({error:'media_first_frame_format_unsupported'});return}
+   if(frame.size>MEDIA_FIRST_FRAME_MAX_BYTES){this.set({error:'media_first_frame_too_large'});return}
+  }
   this.lock=true;const op=this.begin();this.set({status:inputMode(d.mode)?'uploading':'quoting',quote:null,error:null});
   try{
    const inputIds=inputMode(d.mode)?[await this.api.upload(d.files[0],op.signal)]:[];if(!op.valid())return;
@@ -166,7 +171,7 @@ export class MediaGenerationController{
  private async submitOriginal(){
   if(!this.intent||this.lock||!this.accountActive())return;this.lock=true;const op=this.begin();this.set({status:'submitting',error:null});
   try{const task=await this.api.create(this.intent,op.signal);if(!op.valid())return;this.accept(task)}catch(e){if(op.valid()&&!this.handleUnauthorized(e)){
-   const definite=e instanceof MediaClientError&&['quote_expired','quote_obsolete','invalid_quote','insufficient_credits','media_pricing_unavailable'].includes(e.code);
+   const definite=e instanceof MediaClientError&&['quote_expired','quote_obsolete','invalid_quote','insufficient_credits','media_pricing_unavailable','media_prompt_blocked','media_first_frame_person_rejected','media_first_frame_content_rejected','media_first_frame_uncertain','media_first_frame_input_invalid','media_first_frame_format_unsupported','media_first_frame_too_large'].includes(e.code);
    if(definite&&e instanceof MediaClientError){this.clearRecovery();this.intent=undefined;this.set({status:'error',error:e.code,quote:null})}
    else this.set({status:'unknown',error:e instanceof MediaClientError?e.code:'submission_unknown',quote:null});
   }}finally{if(op.valid())this.lock=false}

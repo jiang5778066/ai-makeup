@@ -4,6 +4,7 @@ vi.mock("@/lib/platform-billing-persistence",()=>({ensureBillingPersistence:vi.f
 vi.mock("@/db/client",()=>({db:{transaction:(callback:(tx:unknown)=>unknown)=>callback({
  insert:()=>({values:(input:unknown)=>{values(input);return{onConflictDoNothing:()=>({returning:()=>eventRows()})};}}),
  select:()=>({from:()=>({where:()=>({limit:()=>snapshot(),for:()=>locks()})})}),
+ execute:async()=>[],
  update:()=>({set:()=>({where:()=>undefined})})
 })}}));
 const base={id:"o",providerOrderId:"order",providerTransactionId:"tx",userId:"u",planId:"credits_100",creditsAwarded:100,amountCents:800,currency:"USD",status:"completed"};
