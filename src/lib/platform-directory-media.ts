@@ -22,10 +22,7 @@ export const directoryMedia: Readonly<Record<string, Readonly<{ poster: string; 
   "tools-06": {
     "poster": "/platform/directories/tools-06.webp"
   },
-  "tools-07": {
-    "poster": "/platform/directories/tools-07.webp",
-    "src": "/platform/directories/tools-07.mp4"
-  },
+  "tools-07": { "poster": "" },
   "tools-08": {
     "poster": "/platform/directories/tools-08.webp",
     "src": "/platform/directories/tools-08.mp4"
@@ -102,30 +99,18 @@ export const directoryMedia: Readonly<Record<string, Readonly<{ poster: string; 
     "poster": "/platform/directories/video-effects-01.webp",
     "src": "/platform/directories/video-effects-01.mp4"
   },
-  "video-effects-02": {
-    "poster": "/platform/directories/video-effects-02.webp",
-    "src": "/platform/directories/video-effects-02.mp4"
-  },
-  "video-effects-03": {
-    "poster": "/platform/directories/video-effects-03.webp",
-    "src": "/platform/directories/video-effects-03.mp4"
-  },
+  "video-effects-02": { "poster": "" },
+  "video-effects-03": { "poster": "" },
   "video-effects-04": {
     "poster": "/platform/directories/video-effects-04.webp",
     "src": "/platform/directories/video-effects-04.mp4"
   },
-  "video-effects-05": {
-    "poster": "/platform/directories/video-effects-05.webp",
-    "src": "/platform/directories/video-effects-05.mp4"
-  },
+  "video-effects-05": { "poster": "" },
   "video-effects-06": {
     "poster": "/platform/directories/framekoi-earth-zoom-out.webp",
     "illustration": true
   },
-  "video-effects-07": {
-    "poster": "/platform/directories/video-effects-07.webp",
-    "src": "/platform/directories/video-effects-07.mp4"
-  },
+  "video-effects-07": { "poster": "" },
   "video-effects-08": {
     "poster": "/platform/directories/framekoi-ai-angel-wings.webp",
     "illustration": true

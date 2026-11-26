@@ -264,10 +264,6 @@ export const generatorMedia:Record<string,{src:string;poster:string}>={
     "src": "/platform/generators/2dd7c3cabc995ee40f.mp4",
     "poster": "/platform/generators/2dd7c3cabc995ee40f.jpg"
   },
-  "https://cdn.lantaai.com/resources/95715f38-1815-4a07-bec3-2da1d852718c/v1/419a5978-28c3-4c28-97e7-9b7fbe2f8501/w1280.mp4": {
-    "src": "/platform/generators/e5bc4a102cbd2d041c.mp4",
-    "poster": "/platform/generators/e5bc4a102cbd2d041c.jpg"
-  },
   "https://cdn.lantaai.com/videos/dad2a773-a269-40c6-a9a4-37f6d2c326ac.jpg": {
     "src": "/platform/generators/1916a00bff35df4e8d.jpg",
     "poster": ""

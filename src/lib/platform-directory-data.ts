@@ -85,8 +85,8 @@ export const directoryContent: Readonly<Record<DirectoryPath, DirectoryContent>>
       {
         "entryId": "ai-celebrity-video",
         "title": {
-          "en": "AI Celebrity Video Generator",
-          "zh-CN": "AI 名人视频生成器"
+          "en": "Create a fictional presenter",
+          "zh-CN": "设计虚构主持人短片"
         },
         "mediaKey": "tools-07",
         "hash": null
@@ -318,8 +318,8 @@ export const directoryContent: Readonly<Record<DirectoryPath, DirectoryContent>>
       {
         "entryId": "ai-kissing-video-generator",
         "title": {
-          "en": "AI Kissing Video Generator",
-          "zh-CN": "AI 接吻视频生成器"
+          "en": "Kiss scene",
+          "zh-CN": "亲吻场景"
         },
         "mediaKey": "video-effects-02",
         "hash": "generator",
@@ -328,8 +328,8 @@ export const directoryContent: Readonly<Record<DirectoryPath, DirectoryContent>>
       {
         "entryId": "ai-french-kiss-video-generator",
         "title": {
-          "en": "AI French Kiss Video Generator",
-          "zh-CN": "AI 法式接吻视频生成器"
+          "en": "Romantic scene storyboard",
+          "zh-CN": "浪漫场景分镜"
         },
         "mediaKey": "video-effects-03",
         "hash": "generator",
@@ -348,8 +348,8 @@ export const directoryContent: Readonly<Record<DirectoryPath, DirectoryContent>>
       {
         "entryId": "ai-muscle-video",
         "title": {
-          "en": "AI Muscle Video",
-          "zh-CN": "AI 肌肉视频"
+          "en": "Strength pose storyboard",
+          "zh-CN": "力量动作分镜"
         },
         "mediaKey": "video-effects-05",
         "hash": null,
@@ -372,8 +372,8 @@ export const directoryContent: Readonly<Record<DirectoryPath, DirectoryContent>>
       {
         "entryId": "ai-mermaid-video",
         "title": {
-          "en": "AI Mermaid Video Generator",
-          "zh-CN": "AI 美人鱼视频生成器"
+          "en": "Mermaid effect",
+          "zh-CN": "美人鱼特效"
         },
         "mediaKey": "video-effects-07",
         "hash": null
@@ -412,8 +412,8 @@ export const directoryContent: Readonly<Record<DirectoryPath, DirectoryContent>>
       "zh-CN": "探索图片特效"
     },
     "description": {
-      "en": "Turn your photos into amazing image effects with our AI Image Effects tool. Create eye-catching visuals from images in seconds — no editing skills needed!",
-      "zh-CN": "使用 AI 图片特效，将照片转化为引人注目的视觉作品。选择特效，查看对应工具入口。"
+      "en": "Browse image effects and editing guides. Each page explains which previews and editing features are available.",
+      "zh-CN": "浏览图片特效与编辑指南。各页面会说明当前可用的预览和编辑功能。"
     },
     "breadcrumb": {
       "en": "Image Effects",
@@ -450,16 +450,6 @@ export const directoryContent: Readonly<Record<DirectoryPath, DirectoryContent>>
         "mediaKey": "image-effects-03",
         "hash": null,
         "badge": "hot"
-      },
-      {
-        "entryId": "age",
-        "title": {
-          "en": "AI Age Progression",
-          "zh-CN": "AI 年龄变化"
-        },
-        "mediaKey": "image-effects-04",
-        "hash": null,
-        "badge": "new"
       },
       {
         "entryId": "makeup",

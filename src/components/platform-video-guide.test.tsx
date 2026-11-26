@@ -19,9 +19,9 @@ describe("视频工具指南", () => {
     ["/tools/hunyuanvideo-avatar", "HunyuanVideo Avatar"],
     ["/tools/video-to-animation-converter", "Video to animation"],
     ["/tools/video-to-ghibli-style", "Hand-painted animation"],
-    ["/video-effects/ai-french-kiss-video-generator", "French kiss scene"],
+    ["/video-effects/ai-french-kiss-video-generator", "Romantic scene storyboard"],
     ["/video-effects/ai-mermaid-video", "Mermaid effect"],
-    ["/video-effects/ai-muscle-video", "Muscle effect"]
+    ["/video-effects/ai-muscle-video", "Strength pose storyboard"]
   ] as const;
 
   it.each(cases)("%s 将双语目录地址解析为正式指南", (path, title) => {

@@ -8,16 +8,32 @@ import { imageEditPath } from "./platform-image-edit-data";
 import { videoReframePath } from "./platform-video-reframe-data";
 import { isVideoGuidePath } from "./platform-video-guides";
 
+const guidesWithoutMedia = {
+  "ai-celebrity-video": "Create a fictional presenter",
+  "ai-french-kiss-video-generator": "Romantic scene storyboard",
+  "ai-kissing-video-generator": "Kiss scene",
+  "ai-muscle-video": "Strength pose storyboard",
+  "ai-mermaid-video": "Mermaid effect",
+};
+
 const allCards = directoryPaths.flatMap(path => [...directoryCards(path), ...(directoryContent[path].sections?.flatMap(section => section.cards) ?? [])]);
 describe("目录内容、精确目标与完成边界", () => {
   it("完整列表互不混用，视频模型保留三段5/2/8而非错误13张", () => {
     expect(directoryCards("/tools")).toHaveLength(28);
     expect(directoryCards("/video-effects")).toHaveLength(9);
-    expect(directoryCards("/image-effects")).toHaveLength(13);
+    expect(directoryCards("/image-effects")).toHaveLength(12);
+    expect(directoryCards("/image-effects").some(card => card.entryId === "age")).toBe(false);
     expect(directoryCards("/ai-image-models")).toHaveLength(2);
     expect(directoryContent["/ai-video-models"].sections?.map(section => [section.id, section.cards.length])).toEqual([["models-wan", 5], ["models-kling", 2], ["models-other", 8]]);
-    expect(allCards).toHaveLength(67);
-    expect(new Set(allCards.map(card => card.mediaKey)).size).toBe(67);
+    expect(allCards).toHaveLength(66);
+    expect(new Set(allCards.map(card => card.mediaKey)).size).toBe(66);
+  });
+  it("需收窄的真人相关指南仅展示准确标题和占位图标", () => {
+    for (const [entryId, en] of Object.entries(guidesWithoutMedia)) {
+      const card = allCards.find(card => card.entryId === entryId);
+      expect(card?.title.en).toBe(en);
+      expect(directoryMedia[card!.mediaKey]).toEqual({ poster: "" });
+    }
   });
   it("目录卡片按实际页面类型标记为就绪或占位", () => {
     for (const path of directoryPaths) expect(resolveHomepageRoute(path)).toEqual({ kind: "directory", path });
@@ -99,7 +115,7 @@ describe("目录内容、精确目标与完成边界", () => {
   it("每卡展示精确本地媒体，静态特效不伪装成可拖动对比或视频", () => {
     for (const card of allCards) {
       const media = directoryMedia[card.mediaKey];
-      if (directoryEntry(card).pathname === videoReframePath) {
+      if (directoryEntry(card).pathname === videoReframePath || Object.hasOwn(guidesWithoutMedia, card.entryId)) {
         expect(media).toEqual({ poster: "" });
         continue;
       }

@@ -50,6 +50,7 @@ export default function TermsPage() {
       <ul>
         <li>Upload photos of minors or anyone who has not consented.</li>
         <li>Upload or generate pornographic, explicit, sexually suggestive, hateful, harassing, or violent content.</li>
+        <li>Create face swaps, deepfakes, or edits to a real person&apos;s facial features, face shape, or body proportions.</li>
         <li>Use the service to impersonate, defame, or deceive others.</li>
         <li>Scrape, resell, or repackage the service.</li>
         <li>Bypass rate limits, payment, or content safety filters.</li>

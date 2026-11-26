@@ -233,10 +233,10 @@ export const videoEffects: HomepageCard[] = [
   {
     "id": "ai-kissing-video-generator",
     "label": {
-      "zh-CN": "AI接吻视频生成器",
-      "en": "AI Kissing Video"
+      "zh-CN": "亲吻场景",
+      "en": "Kiss scene"
     },
-    "image": "/platform/homepage/8fc1c6550844869e.jpg",
+    "image": "",
     "description": {
       "zh-CN": "",
       "en": ""
@@ -271,10 +271,10 @@ export const videoEffects: HomepageCard[] = [
   {
     "id": "ai-mermaid-video",
     "label": {
-      "zh-CN": "AI美人鱼视频生成器",
-      "en": "AI Mermaid Video"
+      "zh-CN": "美人鱼特效",
+      "en": "Mermaid effect"
     },
-    "image": "/platform/homepage/645bbd55fae4162a.jpg",
+    "image": "",
     "description": {
       "zh-CN": "",
       "en": ""
@@ -283,10 +283,10 @@ export const videoEffects: HomepageCard[] = [
   {
     "id": "ai-muscle-video",
     "label": {
-      "zh-CN": "AI肌肉视频",
-      "en": "AI Muscle Video"
+      "zh-CN": "力量动作分镜",
+      "en": "Strength pose storyboard"
     },
-    "image": "/platform/homepage/ae580270479931f1.jpg",
+    "image": "",
     "description": {
       "zh-CN": "",
       "en": ""
@@ -456,10 +456,10 @@ export const workspaceVideoTools: HomepageCard[] = [
   {
     "id": "ai-kissing-video-generator",
     "label": {
-      "zh-CN": "AI接吻视频生成器",
-      "en": "AI Kissing Video"
+      "zh-CN": "亲吻场景",
+      "en": "Kiss scene"
     },
-    "image": "/platform/homepage/b144b807522dedb9.jpg",
+    "image": "",
     "description": {
       "zh-CN": "",
       "en": ""

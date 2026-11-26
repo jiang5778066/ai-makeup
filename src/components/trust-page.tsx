@@ -42,7 +42,7 @@ export function TrustPage({ section, locale }: Readonly<{ section: TrustSection;
       <h2>{zh ? "禁止内容与用途" : "Prohibited content and uses"}</h2>
       <ul>
         <li>{zh ? "色情、露骨或性暗示内容，以及涉及未成年人的性化或剥削内容。" : "Pornographic, explicit, or sexually suggestive content, including sexualization or exploitation of minors."}</li>
-        <li>{zh ? "未经同意的换脸、深度伪造、裸体化，或用于冒充、欺骗、骚扰他人的人物图像操纵。" : "Non-consensual face swaps, deepfakes, nudification, or manipulation of a person's likeness for impersonation, deception, or harassment."}</li>
+        <li>{zh ? "换脸、深度伪造、裸体化，修改真人的五官、脸型或身体比例，以及用于冒充、欺骗或骚扰他人的人物图像操纵。" : "Face swaps, deepfakes, nudification, edits to a real person's facial features, face shape, or body proportions, and likeness manipulation for impersonation, deception, or harassment."}</li>
         <li>{zh ? "极端暴力、恐怖主义、仇恨、非法活动及侵害隐私或知识产权的内容。" : "Extreme violence, terrorism, hate, illegal activity, or violations of privacy or intellectual property rights."}</li>
         <li>{zh ? "绕过内容审核、访问限制、支付或积分规则。" : "Bypassing moderation, access restrictions, payment, or credit rules."}</li>
       </ul>

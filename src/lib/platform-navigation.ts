@@ -69,7 +69,7 @@ export const primaryEntryIds = ["home", "community", "creations"] as const;
 export const sidebarGroups = [
   { label: { en: "AI Video", "zh-CN": "AI 视频" }, ids: ["video-generator", "video-effects", "dance", "video-editor"] },
   { label: { en: "AI Image", "zh-CN": "AI 图片" }, ids: ["image-generator", "image-effects"] },
-  { label: { en: "Featured", "zh-CN": "精选功能" }, ids: ["happy-horse", "seedance", "gpt-image", "makeup", "image-styler", "lip-sync", "age"] }
+  { label: { en: "Featured", "zh-CN": "精选功能" }, ids: ["happy-horse", "seedance", "gpt-image", "makeup", "image-styler", "lip-sync"] }
 ] as const;
 export const featureGroups = [
   { label: { en: "Video", "zh-CN": "视频" }, ids: ["video-styler", "video-generator", "lip-sync", "character-animation", "video-editor"] },

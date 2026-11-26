@@ -1,0 +1,153 @@
+# FrameKoi 全站功能与 Creem 接入核对
+
+核对日期为 2026-11-26，北京时间。线上基线为 `2646eba4e672bb4539444059716e1b428f859298`。
+
+## 结果
+
+- 扫描了 218 个公开或补充探针 URL，覆盖 sitemap 的全部 110 个地址。返回 200 的地址有 199 个，307 有 1 个，308 有 4 个，404 有 14 个。下面按归一化路径列出所有观测结果。站点返回状态只证明地址可达性，运行能力结合源码或浏览器抽验判断。生成结果、真实付款、登录后账务以及历史订单未在生产采样。
+- 浏览器抽验了定价、英图生视频、中文生视频、年龄变化、横转竖预览、肌肉指南和法式接吻指南。购买按钮显示不可用。图生表单有图片输入，文生表单没有。年龄变化页仍露出真人图片入口。横转竖页面明确写仅浏览器预览、暂无导出。肌肉与法式接吻页都有示例提示词按钮，页面无直接上传输入。
+- 正式环境已核对 `DISABLE_CHECKOUT=1` 和 `DISABLE_GENERATION=1`。Creem 商品、正式支付和媒体运行配置缺失。已有沙箱密钥能访问基础商品接口，Customer Credits 和 Moderation 返回 403。Creem 列表页显示测试模式，刚创建的密钥却标记为实时，已撤销并核对清单，期间未使用该密钥调用接口。
+- Creem 人工客服 11 月 24 日确认，新 AI 图片或视频商户可以申请，并且按实际公开站点整站审核。范围包括工具、营销、示例。服务仍需获得对应权限并用官方要求的实际环境验证。当前没有审核通过记录。
+- 目录原有的名人、接吻、肌肉和美人鱼样片来源待确认，候选已移除对应卡片的媒体预览，并撤下通用视频页的真人接吻推荐。其他公开示例仍需逐项核对版权和授权记录。
+
+## 支付范围与验收要求
+
+1. 已确认首批范围为普通 Grok 图生和文生 (`image_to_video`、`text_to_video`，服务端模型 `grok-imagine-video-1.5`)。通用工作台和模型页复用同一服务端限制，功能别名不另获权限。模型或模式切换不能消费该商品来运行范围外功能。正式结账在对应收费范围获准之前保持关闭，按 Creem 要求另行验证生产审核和积分钱包链路。
+2. 从经过核验的站内用户建立唯一 Creem Customer 绑定。购买商品配置 `generation` 钱包的 `credits_grant`，定价、结账和回跳展示同一商品。Creem 自动发放，旧 Webhook 不重复给这类商品加本地积分。历史账务和历史任务保留读取与恢复。
+3. 保存任务意图和当前报价，审核实际提交给模型的文本。`flag`、`deny` 或超时均阻断模型。图生另审核封存首帧，对真人改形及未授权素材保持拒绝。只用 `allow` 的审核 ID，按稳定任务身份扣钱包一次。扣款回执未知时先对账，确定成功后才提交模型。确定生成失败后逆转原扣款，失败的退款请求按原事务重试。
+4. 复验两种模式、账号隔离、稳态余额、失败回滚、双击、丢失回执、关闭后原 ID 恢复和旧商品回调。新的沙箱权限探针只发送一条合成空景和两次 GET，不发起结账。它通过后仍需验证购买、入账、扣减和退款。
+5. 获得资格与权限后，按 Creem 文档验证正式 Moderation 和 Customer Credits，提交时如实申报已开放能力及整站限制。邮件通知沿用已启用的 Orca 监控 `ee9f2ae4-38b4-4909-a4c9-4eef3e799d06`。
+
+[Creem AI 商户要求](https://docs.creem.io/merchant-of-record/account-reviews/gen-ai-requirements) · [Creem 技术接入](https://docs.creem.io/merchant-of-record/account-reviews/gen-ai-technical-integration-guide) · [Moderation API](https://docs.creem.io/features/moderation) · [Customer Credits](https://docs.creem.io/features/customer-credits)
+
+## 沙箱权限复检命令
+
+```sh
+node --env-file=/安全路径/creem-sandbox.env scripts/creem-ai-sandbox.ts
+```
+
+环境文件只需提供 `CREEM_API_KEY`。脚本拒绝正式密钥，结果只包含 HTTP 状态和权限判断。任何项目未通过时退出码为 1。
+
+## 候选版本验证
+
+- Node 24 全量测试通过 1,579 项，按现有环境条件跳过 123 项。类型检查、改动文件 ESLint 和本地生产构建通过。
+- 本地生产 Chromium 核对 18 个英中页面与目录组合。站点地图含 108 个地址，年龄变化的英中 URL 已退出，首批图生和文生视频的四个语言地址均保留。匿名结账接口返回 401，结账关闭和无外呼由 API 测试独立覆盖。
+- 候选工作树为 `jiang5778066/framekoi-video-seo`。这批改动未部署，Creem 审核申请未提交。沙箱探针复检得到商品 200、积分 403、审核 403。商品绑定、钱包自动入账、生成审核后扣款、失败退款和生产核验均待完成。
+
+## 逐页清单
+
+英中列分别显示实测状态。「未探测」表示未扫描该语言 URL。「保留」为本轮公开页面建议，收费资格仍以 Creem 审核结果为准。
+
+| 地址 | 英文 | 简体中文 | 判定 | 依据与处理 |
+| --- | --- | --- | --- | --- |
+| `/` | [200](https://www.framekoi.com/) · sitemap | [200](https://www.framekoi.com/zh-CN) · sitemap | 保留框架 | 保留首页、工作台或目录。复核卡片和样片，说明各入口当前提供的能力。用户样片公开前须有素材权利与审核记录。 |
+| `/about` | [200](https://www.framekoi.com/about) · sitemap | [200](https://www.framekoi.com/zh-CN/about) · sitemap | 保留 | 保持公开可访问。启用新积分商品前，按实际账务和退款规则复核相应说明。 |
+| `/acceptable-use` | [404](https://www.framekoi.com/acceptable-use) | [404](https://www.framekoi.com/zh-CN/acceptable-use) | 补充探针 | 保留实际政策路径和页面内支持渠道。该地址为补充探针，未发现公开内链。 |
+| `/ai-blush-makeup` | [200](https://www.framekoi.com/ai-blush-makeup) · sitemap | [200](https://www.framekoi.com/zh-CN/ai-blush-makeup) · sitemap | 保留教程与本机预览，云端暂缓 | 确认妆色或叠加预览保留原五官和脸型，复核是否有云端上传或改形。云端真人编辑及收费均不进入首批。 |
+| `/ai-bridal-makeup` | [200](https://www.framekoi.com/ai-bridal-makeup) · sitemap | [200](https://www.framekoi.com/zh-CN/ai-bridal-makeup) · sitemap | 保留教程与本机预览，云端暂缓 | 确认妆色或叠加预览保留原五官和脸型，复核是否有云端上传或改形。云端真人编辑及收费均不进入首批。 |
+| `/ai-contour-makeup` | [200](https://www.framekoi.com/ai-contour-makeup) · sitemap | [200](https://www.framekoi.com/zh-CN/ai-contour-makeup) · sitemap | 保留教程与本机预览，云端暂缓 | 确认妆色或叠加预览保留原五官和脸型，复核是否有云端上传或改形。云端真人编辑及收费均不进入首批。 |
+| `/ai-dance` | [200](https://www.framekoi.com/ai-dance) | [200](https://www.framekoi.com/zh-CN/ai-dance) | 保留介绍并复核真人素材用途 | 允许保留虚构角色示例和工作流。涉及真人肖像、声音或精确口型的功能维持关闭，待审核明确用途、素材权利及防冒充规则。 |
+| `/ai-eye-makeup` | [200](https://www.framekoi.com/ai-eye-makeup) · sitemap | [200](https://www.framekoi.com/zh-CN/ai-eye-makeup) · sitemap | 保留教程与本机预览，云端暂缓 | 确认妆色或叠加预览保留原五官和脸型，复核是否有云端上传或改形。云端真人编辑及收费均不进入首批。 |
+| `/ai-eyebrow` | [200](https://www.framekoi.com/ai-eyebrow) · sitemap | [200](https://www.framekoi.com/zh-CN/ai-eyebrow) · sitemap | 保留教程与本机预览，云端暂缓 | 确认妆色或叠加预览保留原五官和脸型，复核是否有云端上传或改形。云端真人编辑及收费均不进入首批。 |
+| `/ai-eyeliner` | [200](https://www.framekoi.com/ai-eyeliner) · sitemap | [200](https://www.framekoi.com/zh-CN/ai-eyeliner) · sitemap | 保留教程与本机预览，云端暂缓 | 确认妆色或叠加预览保留原五官和脸型，复核是否有云端上传或改形。云端真人编辑及收费均不进入首批。 |
+| `/ai-eyeshadow` | [200](https://www.framekoi.com/ai-eyeshadow) · sitemap | [200](https://www.framekoi.com/zh-CN/ai-eyeshadow) · sitemap | 保留教程与本机预览，云端暂缓 | 确认妆色或叠加预览保留原五官和脸型，复核是否有云端上传或改形。云端真人编辑及收费均不进入首批。 |
+| `/ai-foundation-makeup` | [200](https://www.framekoi.com/ai-foundation-makeup) · sitemap | [200](https://www.framekoi.com/zh-CN/ai-foundation-makeup) · sitemap | 保留教程与本机预览，云端暂缓 | 确认妆色或叠加预览保留原五官和脸型，复核是否有云端上传或改形。云端真人编辑及收费均不进入首批。 |
+| `/ai-highlighter-makeup` | [200](https://www.framekoi.com/ai-highlighter-makeup) · sitemap | [200](https://www.framekoi.com/zh-CN/ai-highlighter-makeup) · sitemap | 保留教程与本机预览，云端暂缓 | 确认妆色或叠加预览保留原五官和脸型，复核是否有云端上传或改形。云端真人编辑及收费均不进入首批。 |
+| `/ai-image-generator` | [200](https://www.framekoi.com/ai-image-generator) · sitemap | [200](https://www.framekoi.com/zh-CN/ai-image-generator) · sitemap | 保留介绍，暂缓收费 | 按实际本机预览、指南或待开放能力展示。云端生成及上传编辑须另行审核和验收。 |
+| `/ai-image-models` | [200](https://www.framekoi.com/ai-image-models) | [200](https://www.framekoi.com/zh-CN/ai-image-models) | 保留框架 | 保留首页、工作台或目录。复核卡片和样片，说明各入口当前提供的能力。用户样片公开前须有素材权利与审核记录。 |
+| `/ai-image-models/gpt-image-2` | [200](https://www.framekoi.com/ai-image-models/gpt-image-2) | [200](https://www.framekoi.com/zh-CN/ai-image-models/gpt-image-2) | 保留介绍，暂缓收费 | 按实际本机预览、指南或待开放能力展示。云端生成及上传编辑须另行审核和验收。 |
+| `/ai-image-models/nano-banana-pro` | [200](https://www.framekoi.com/ai-image-models/nano-banana-pro) | [200](https://www.framekoi.com/zh-CN/ai-image-models/nano-banana-pro) | 保留介绍，暂缓收费 | 按实际本机预览、指南或待开放能力展示。云端生成及上传编辑须另行审核和验收。 |
+| `/ai-lipstick-try-on` | [200](https://www.framekoi.com/ai-lipstick-try-on) · sitemap | [200](https://www.framekoi.com/zh-CN/ai-lipstick-try-on) · sitemap | 保留教程与本机预览，云端暂缓 | 确认妆色或叠加预览保留原五官和脸型，复核是否有云端上传或改形。云端真人编辑及收费均不进入首批。 |
+| `/ai-makeup` | [200](https://www.framekoi.com/ai-makeup) · sitemap | [200](https://www.framekoi.com/zh-CN/ai-makeup) · sitemap | 保留教程与本机预览，云端暂缓 | 确认妆色或叠加预览保留原五官和脸型，复核是否有云端上传或改形。云端真人编辑及收费均不进入首批。 |
+| `/ai-makeup/filter` | [308](https://www.framekoi.com/ai-makeup/filter) | [308](https://www.framekoi.com/zh-CN/ai-makeup/filter) | 保留兼容跳转 | 旧入口保持 308 到实时试妆或 AI 美妆。 |
+| `/ai-makeup/generator` | [308](https://www.framekoi.com/ai-makeup/generator) | [308](https://www.framekoi.com/zh-CN/ai-makeup/generator) | 保留兼容跳转 | 旧入口保持 308 到实时试妆或 AI 美妆。 |
+| `/ai-mascara` | [200](https://www.framekoi.com/ai-mascara) · sitemap | [200](https://www.framekoi.com/zh-CN/ai-mascara) · sitemap | 保留教程与本机预览，云端暂缓 | 确认妆色或叠加预览保留原五官和脸型，复核是否有云端上传或改形。云端真人编辑及收费均不进入首批。 |
+| `/ai-video-editor` | [200](https://www.framekoi.com/ai-video-editor) · sitemap | [200](https://www.framekoi.com/zh-CN/ai-video-editor) · sitemap | 保留本机预览 | 保留本机片段回放或裁切构图预览，准确说明导出状态。当前不收费。 |
+| `/ai-video-generator` | [200](https://www.framekoi.com/ai-video-generator) · sitemap | [200](https://www.framekoi.com/zh-CN/ai-video-generator) · sitemap | 首批收费候选的共享入口 | 保留共享面板。仅同一受控 Grok 模式复用支付规则，切换到其他模型仍以实际能力为准。 |
+| `/ai-video-models` | [200](https://www.framekoi.com/ai-video-models) | [200](https://www.framekoi.com/zh-CN/ai-video-models) | 保留框架 | 保留首页、工作台或目录。复核卡片和样片，说明各入口当前提供的能力。用户样片公开前须有素材权利与审核记录。 |
+| `/ai-video-models/dreamface-ai` | [200](https://www.framekoi.com/ai-video-models/dreamface-ai) | [200](https://www.framekoi.com/zh-CN/ai-video-models/dreamface-ai) | 保留介绍并复核真人素材用途 | 允许保留虚构角色示例和工作流。涉及真人肖像、声音或精确口型的功能维持关闭，待审核明确用途、素材权利及防冒充规则。 |
+| `/ai-video-models/grok-imagine` | [200](https://www.framekoi.com/ai-video-models/grok-imagine) | [200](https://www.framekoi.com/zh-CN/ai-video-models/grok-imagine) | 首批收费候选的共享入口 | 保留共享面板。仅同一受控 Grok 模式复用支付规则，切换到其他模型仍以实际能力为准。 |
+| `/ai-video-models/happy-horse-1-0` | [200](https://www.framekoi.com/ai-video-models/happy-horse-1-0) | [200](https://www.framekoi.com/zh-CN/ai-video-models/happy-horse-1-0) | 保留模型信息，暂缓收费 | 保留公开模型资料和参数演示，核对 CTA 是否明确通用工具与该型号的区别。 |
+| `/ai-video-models/kling-3-0` | [200](https://www.framekoi.com/ai-video-models/kling-3-0) | [200](https://www.framekoi.com/zh-CN/ai-video-models/kling-3-0) | 保留模型信息，暂缓收费 | 保留公开模型资料和参数演示，核对 CTA 是否明确通用工具与该型号的区别。 |
+| `/ai-video-models/kling-ai` | [200](https://www.framekoi.com/ai-video-models/kling-ai) | [200](https://www.framekoi.com/zh-CN/ai-video-models/kling-ai) | 保留模型信息，暂缓收费 | 保留公开模型资料和参数演示，核对 CTA 是否明确通用工具与该型号的区别。 |
+| `/ai-video-models/mindvideo-ai` | [200](https://www.framekoi.com/ai-video-models/mindvideo-ai) | [200](https://www.framekoi.com/zh-CN/ai-video-models/mindvideo-ai) | 保留模型信息，暂缓收费 | 保留公开模型资料和参数演示，核对 CTA 是否明确通用工具与该型号的区别。 |
+| `/ai-video-models/seedance-2-0` | [200](https://www.framekoi.com/ai-video-models/seedance-2-0) | [200](https://www.framekoi.com/zh-CN/ai-video-models/seedance-2-0) | 保留模型信息，暂缓收费 | 保留公开模型资料和参数演示，核对 CTA 是否明确通用工具与该型号的区别。 |
+| `/ai-video-models/sora-2` | [200](https://www.framekoi.com/ai-video-models/sora-2) | [200](https://www.framekoi.com/zh-CN/ai-video-models/sora-2) | 保留模型信息，暂缓收费 | 保留公开模型资料和参数演示，核对 CTA 是否明确通用工具与该型号的区别。 |
+| `/ai-video-models/veo-3` | [200](https://www.framekoi.com/ai-video-models/veo-3) | [200](https://www.framekoi.com/zh-CN/ai-video-models/veo-3) | 保留模型信息，暂缓收费 | 保留公开模型资料和参数演示，核对 CTA 是否明确通用工具与该型号的区别。 |
+| `/ai-video-models/vheer` | [200](https://www.framekoi.com/ai-video-models/vheer) | [200](https://www.framekoi.com/zh-CN/ai-video-models/vheer) | 保留模型信息，暂缓收费 | 保留公开模型资料和参数演示，核对 CTA 是否明确通用工具与该型号的区别。 |
+| `/ai-video-models/wan-2-2` | [200](https://www.framekoi.com/ai-video-models/wan-2-2) | [200](https://www.framekoi.com/zh-CN/ai-video-models/wan-2-2) | 保留模型信息，暂缓收费 | 保留公开模型资料和参数演示，核对 CTA 是否明确通用工具与该型号的区别。 |
+| `/ai-video-models/wan-2-5` | [200](https://www.framekoi.com/ai-video-models/wan-2-5) | [200](https://www.framekoi.com/zh-CN/ai-video-models/wan-2-5) | 保留模型信息，暂缓收费 | 保留公开模型资料和参数演示，核对 CTA 是否明确通用工具与该型号的区别。 |
+| `/ai-video-models/wan-2-6` | [200](https://www.framekoi.com/ai-video-models/wan-2-6) | [200](https://www.framekoi.com/zh-CN/ai-video-models/wan-2-6) | 保留模型信息，暂缓收费 | 保留公开模型资料和参数演示，核对 CTA 是否明确通用工具与该型号的区别。 |
+| `/ai-video-models/wan-3-0` | [200](https://www.framekoi.com/ai-video-models/wan-3-0) | [200](https://www.framekoi.com/zh-CN/ai-video-models/wan-3-0) | 保留模型信息，暂缓收费 | 保留公开模型资料和参数演示，核对 CTA 是否明确通用工具与该型号的区别。 |
+| `/ai-video-models/wan-fusionX` | [200](https://www.framekoi.com/ai-video-models/wan-fusionX) | [200](https://www.framekoi.com/zh-CN/ai-video-models/wan-fusionX) | 保留模型信息，暂缓收费 | 保留公开模型资料和参数演示，核对 CTA 是否明确通用工具与该型号的区别。 |
+| `/billing/return` | [200](https://www.framekoi.com/billing/return) | [200](https://www.framekoi.com/zh-CN/billing/return) | 保留 | 保留认证和历史作品、订单恢复。匿名核对仅覆盖页面或登录重定向，未采样真实账号和订单。 |
+| `/cogvideox-video-generator` | [200](https://www.framekoi.com/cogvideox-video-generator) | [200](https://www.framekoi.com/zh-CN/cogvideox-video-generator) | 保留模型信息，暂缓收费 | 保留公开模型资料和参数演示，核对 CTA 是否明确通用工具与该型号的区别。 |
+| `/contact` | [404](https://www.framekoi.com/contact) | [404](https://www.framekoi.com/zh-CN/contact) | 补充探针 | 保留实际政策路径和页面内支持渠道。该地址为补充探针，未发现公开内链。 |
+| `/content-moderation-policy` | [200](https://www.framekoi.com/content-moderation-policy) · sitemap | [200](https://www.framekoi.com/zh-CN/content-moderation-policy) · sitemap | 调整 | 候选已明确禁做换脸、深度伪造和修改真人五官、脸型、身体比例。生产审核、申诉说明须与实际执行一致。 |
+| `/dashboard` | [307](https://www.framekoi.com/dashboard) | [404](https://www.framekoi.com/zh-CN/dashboard) | 保留 | 保留认证和历史作品、订单恢复。匿名核对仅覆盖页面或登录重定向，未采样真实账号和订单。 中文探针为 404，账号流程使用统一登录与返回地址。 |
+| `/explore` | [200](https://www.framekoi.com/explore) · sitemap | [200](https://www.framekoi.com/zh-CN/explore) · sitemap | 保留框架 | 保留首页、工作台或目录。复核卡片和样片，说明各入口当前提供的能力。用户样片公开前须有素材权利与审核记录。 |
+| `/home` | [200](https://www.framekoi.com/home) | [200](https://www.framekoi.com/zh-CN/home) | 保留框架 | 保留首页、工作台或目录。复核卡片和样片，说明各入口当前提供的能力。用户样片公开前须有素材权利与审核记录。 |
+| `/hunyuan-video-lora` | [200](https://www.framekoi.com/hunyuan-video-lora) | [200](https://www.framekoi.com/zh-CN/hunyuan-video-lora) | 保留模型信息，暂缓收费 | 保留公开模型资料和参数演示，核对 CTA 是否明确通用工具与该型号的区别。 |
+| `/hunyuanvideo-generator` | [200](https://www.framekoi.com/hunyuanvideo-generator) | [200](https://www.framekoi.com/zh-CN/hunyuanvideo-generator) | 保留模型信息，暂缓收费 | 保留公开模型资料和参数演示，核对 CTA 是否明确通用工具与该型号的区别。 |
+| `/image-effects` | [200](https://www.framekoi.com/image-effects) | [200](https://www.framekoi.com/zh-CN/image-effects) | 调整 | 保留目录。已在候选移除年龄变化卡片，改用按工具说明实际可用能力的文案。 |
+| `/image-effects/ai-age-progression` | [200](https://www.framekoi.com/image-effects/ai-age-progression) · sitemap | [200](https://www.framekoi.com/zh-CN/image-effects/ai-age-progression) · sitemap | 停用入口 | 线上有真人首图、婴幼儿等年龄选项和改变脸部比例的说明。候选已撤下上传与报价、目录内链、站点地图，旧 URL 提供停用说明并标为 noindex。 |
+| `/image-effects/ai-album-cover-generator` | [200](https://www.framekoi.com/image-effects/ai-album-cover-generator) | [200](https://www.framekoi.com/zh-CN/image-effects/ai-album-cover-generator) | 保留介绍，暂缓收费 | 按实际本机预览、指南或待开放能力展示。云端生成及上传编辑须另行审核和验收。 |
+| `/image-effects/ai-hair-color-changer` | [200](https://www.framekoi.com/image-effects/ai-hair-color-changer) · sitemap | [200](https://www.framekoi.com/zh-CN/image-effects/ai-hair-color-changer) · sitemap | 暂缓真人云端编辑 | 当前按页面可用状态展示。复核生成输出是否改动五官、脸型或身体比例，并核对真人素材授权。必要时改为虚构例图指南。 |
+| `/image-effects/ai-hair-style-changer` | [200](https://www.framekoi.com/image-effects/ai-hair-style-changer) · sitemap | [200](https://www.framekoi.com/zh-CN/image-effects/ai-hair-style-changer) · sitemap | 暂缓真人云端编辑 | 当前按页面可用状态展示。复核生成输出是否改动五官、脸型或身体比例，并核对真人素材授权。必要时改为虚构例图指南。 |
+| `/image-effects/bald-filter` | [200](https://www.framekoi.com/image-effects/bald-filter) · sitemap | [200](https://www.framekoi.com/zh-CN/image-effects/bald-filter) · sitemap | 暂缓真人云端编辑 | 当前按页面可用状态展示。复核生成输出是否改动五官、脸型或身体比例，并核对真人素材授权。必要时改为虚构例图指南。 |
+| `/image-effects/beard-filter` | [200](https://www.framekoi.com/image-effects/beard-filter) · sitemap | [200](https://www.framekoi.com/zh-CN/image-effects/beard-filter) · sitemap | 暂缓真人云端编辑 | 当前按页面可用状态展示。复核生成输出是否改动五官、脸型或身体比例，并核对真人素材授权。必要时改为虚构例图指南。 |
+| `/image-effects/buzz-cut-filter` | [200](https://www.framekoi.com/image-effects/buzz-cut-filter) · sitemap | [200](https://www.framekoi.com/zh-CN/image-effects/buzz-cut-filter) · sitemap | 暂缓真人云端编辑 | 当前按页面可用状态展示。复核生成输出是否改动五官、脸型或身体比例，并核对真人素材授权。必要时改为虚构例图指南。 |
+| `/image-effects/change-eye-color` | [200](https://www.framekoi.com/image-effects/change-eye-color) · sitemap | [200](https://www.framekoi.com/zh-CN/image-effects/change-eye-color) · sitemap | 暂缓真人云端编辑 | 当前按页面可用状态展示。复核生成输出是否改动五官、脸型或身体比例，并核对真人素材授权。必要时改为虚构例图指南。 |
+| `/image-effects/christmas-ai-photo-generator` | [200](https://www.framekoi.com/image-effects/christmas-ai-photo-generator) · sitemap | [200](https://www.framekoi.com/zh-CN/image-effects/christmas-ai-photo-generator) · sitemap | 保留介绍，暂缓收费 | 按实际本机预览、指南或待开放能力展示。云端生成及上传编辑须另行审核和验收。 |
+| `/image-effects/old-photo-restoration` | [200](https://www.framekoi.com/image-effects/old-photo-restoration) · sitemap | [200](https://www.framekoi.com/zh-CN/image-effects/old-photo-restoration) · sitemap | 保留展示，真人云端操作暂缓 | 区分色彩修复、原创素材风格指南与可重绘真人的通用提示词。真人五官重绘须明确禁止，工具不进入首批收费。 |
+| `/image-effects/paper-cutout-collage` | [200](https://www.framekoi.com/image-effects/paper-cutout-collage) · sitemap | [200](https://www.framekoi.com/zh-CN/image-effects/paper-cutout-collage) · sitemap | 保留教程 | 使用自有或有授权的非违规示例。固定模板或一键重跑若开放生成，也应逐任务走审核。 |
+| `/image-style-converter` | [200](https://www.framekoi.com/image-style-converter) · sitemap | [200](https://www.framekoi.com/zh-CN/image-style-converter) · sitemap | 保留展示，真人云端操作暂缓 | 区分色彩修复、原创素材风格指南与可重绘真人的通用提示词。真人五官重绘须明确禁止，工具不进入首批收费。 |
+| `/legal/cookies` | [200](https://www.framekoi.com/legal/cookies) | 未探测 | 保留 | 保持公开可访问。启用新积分商品前，按实际账务和退款规则复核相应说明。 |
+| `/legal/dmca` | [200](https://www.framekoi.com/legal/dmca) | 未探测 | 保留 | 保持公开可访问。启用新积分商品前，按实际账务和退款规则复核相应说明。 |
+| `/legal/privacy` | [200](https://www.framekoi.com/legal/privacy) | 未探测 | 保留 | 保持公开可访问。启用新积分商品前，按实际账务和退款规则复核相应说明。 |
+| `/legal/terms` | [200](https://www.framekoi.com/legal/terms) | 未探测 | 调整 | 候选已明确禁做换脸、深度伪造和修改真人五官、脸型、身体比例。生产审核、申诉说明须与实际执行一致。 |
+| `/login` | [200](https://www.framekoi.com/login) | [404](https://www.framekoi.com/zh-CN/login) | 保留 | 保留认证和历史作品、订单恢复。匿名核对仅覆盖页面或登录重定向，未采样真实账号和订单。 中文探针为 404，账号流程使用统一登录与返回地址。 |
+| `/mochi1-video-generator` | [200](https://www.framekoi.com/mochi1-video-generator) | [200](https://www.framekoi.com/zh-CN/mochi1-video-generator) | 保留模型信息，暂缓收费 | 保留公开模型资料和参数演示，核对 CTA 是否明确通用工具与该型号的区别。 |
+| `/my-creations` | [200](https://www.framekoi.com/my-creations) | [200](https://www.framekoi.com/zh-CN/my-creations) | 保留 | 保留认证和历史作品、订单恢复。匿名核对仅覆盖页面或登录重定向，未采样真实账号和订单。 |
+| `/pricing` | [200](https://www.framekoi.com/pricing) · sitemap | [200](https://www.framekoi.com/zh-CN/pricing) · sitemap | 保留并待联调 | 购买入口当前关闭。待积分钱包、商品和退款联调后同步价格、余额说明和实际适用功能。 |
+| `/privacy` | [404](https://www.framekoi.com/privacy) | [404](https://www.framekoi.com/zh-CN/privacy) | 补充探针 | 保留实际政策路径和页面内支持渠道。该地址为补充探针，未发现公开内链。 |
+| `/refund` | [200](https://www.framekoi.com/refund) · sitemap | [200](https://www.framekoi.com/zh-CN/refund) · sitemap | 保留 | 保持公开可访问。启用新积分商品前，按实际账务和退款规则复核相应说明。 |
+| `/support` | [404](https://www.framekoi.com/support) | [404](https://www.framekoi.com/zh-CN/support) | 补充探针 | 保留实际政策路径和页面内支持渠道。该地址为补充探针，未发现公开内链。 |
+| `/terms` | [404](https://www.framekoi.com/terms) | [404](https://www.framekoi.com/zh-CN/terms) | 补充探针 | 保留实际政策路径和页面内支持渠道。该地址为补充探针，未发现公开内链。 |
+| `/tools` | [200](https://www.framekoi.com/tools) | [200](https://www.framekoi.com/zh-CN/tools) | 保留框架 | 保留首页、工作台或目录。复核卡片和样片，说明各入口当前提供的能力。用户样片公开前须有素材权利与审核记录。 |
+| `/tools/ai-animal-generator` | [200](https://www.framekoi.com/tools/ai-animal-generator) | [200](https://www.framekoi.com/zh-CN/tools/ai-animal-generator) | 保留介绍，暂缓收费 | 按实际本机预览、指南或待开放能力展示。云端生成及上传编辑须另行审核和验收。 |
+| `/tools/ai-animate-image-generator` | [200](https://www.framekoi.com/tools/ai-animate-image-generator) · sitemap | [200](https://www.framekoi.com/zh-CN/tools/ai-animate-image-generator) · sitemap | 保留介绍并复核真人素材用途 | 允许保留虚构角色示例和工作流。涉及真人肖像、声音或精确口型的功能维持关闭，待审核明确用途、素材权利及防冒充规则。 |
+| `/tools/ai-celebrity-video` | [200](https://www.framekoi.com/tools/ai-celebrity-video) · sitemap | [200](https://www.framekoi.com/zh-CN/tools/ai-celebrity-video) · sitemap | 保留虚构指南 | 线上标题和正文已写原创虚构主持人，进入文生视频。旧 URL 有名人仿冒歧义，审查展示和外链时说明此页实际用途。 |
+| `/tools/ai-graffiti-generator` | [200](https://www.framekoi.com/tools/ai-graffiti-generator) | [200](https://www.framekoi.com/zh-CN/tools/ai-graffiti-generator) | 保留介绍，暂缓收费 | 按实际本机预览、指南或待开放能力展示。云端生成及上传编辑须另行审核和验收。 |
+| `/tools/ai-hug-video-generator` | [200](https://www.framekoi.com/tools/ai-hug-video-generator) · sitemap | [200](https://www.framekoi.com/zh-CN/tools/ai-hug-video-generator) · sitemap | 保留介绍并复核真人素材用途 | 允许保留虚构角色示例和工作流。涉及真人肖像、声音或精确口型的功能维持关闭，待审核明确用途、素材权利及防冒充规则。 |
+| `/tools/ai-image-combiner` | [200](https://www.framekoi.com/tools/ai-image-combiner) | [200](https://www.framekoi.com/zh-CN/tools/ai-image-combiner) | 保留介绍，暂缓收费 | 按实际本机预览、指南或待开放能力展示。云端生成及上传编辑须另行审核和验收。 |
+| `/tools/ai-image-merger` | [200](https://www.framekoi.com/tools/ai-image-merger) | [200](https://www.framekoi.com/zh-CN/tools/ai-image-merger) | 保留介绍，暂缓收费 | 按实际本机预览、指南或待开放能力展示。云端生成及上传编辑须另行审核和验收。 |
+| `/tools/ai-image-to-video` | [200](https://www.framekoi.com/tools/ai-image-to-video) · sitemap | [200](https://www.framekoi.com/zh-CN/tools/ai-image-to-video) · sitemap | 首批收费候选 | 保留双语入口。以服务端归一化模式限定 Grok 图生、文生。图生还须单独审核上传首帧。 |
+| `/tools/ai-kissing-video-generator` | [200](https://www.framekoi.com/tools/ai-kissing-video-generator) · sitemap | [200](https://www.framekoi.com/zh-CN/tools/ai-kissing-video-generator) · sitemap | 调整指南 | 候选改为含蓄、虚构成年角色的文字分镜。法式接吻页展示、目录改称浪漫场景分镜，审核时说明原 URL。 |
+| `/tools/ai-lip-sync-video-generator` | [200](https://www.framekoi.com/tools/ai-lip-sync-video-generator) · sitemap | [200](https://www.framekoi.com/zh-CN/tools/ai-lip-sync-video-generator) · sitemap | 保留介绍并复核真人素材用途 | 允许保留虚构角色示例和工作流。涉及真人肖像、声音或精确口型的功能维持关闭，待审核明确用途、素材权利及防冒充规则。 |
+| `/tools/ai-music-video-generator` | [200](https://www.framekoi.com/tools/ai-music-video-generator) · sitemap | [200](https://www.framekoi.com/zh-CN/tools/ai-music-video-generator) · sitemap | 保留指南 | 提供工作流参考。本地回放、音频或转制能力按实际入口标注。正式收费与专用工具开放均另行审核。 |
+| `/tools/ai-text-to-video` | [200](https://www.framekoi.com/tools/ai-text-to-video) · sitemap | [200](https://www.framekoi.com/zh-CN/tools/ai-text-to-video) · sitemap | 首批收费候选 | 保留双语入口。以服务端归一化模式限定 Grok 图生、文生。图生还须单独审核上传首帧。 |
+| `/tools/ai-wallpaper-generator` | [200](https://www.framekoi.com/tools/ai-wallpaper-generator) | [200](https://www.framekoi.com/zh-CN/tools/ai-wallpaper-generator) | 保留介绍，暂缓收费 | 按实际本机预览、指南或待开放能力展示。云端生成及上传编辑须另行审核和验收。 |
+| `/tools/ai-youtube-banner-maker` | [200](https://www.framekoi.com/tools/ai-youtube-banner-maker) | [200](https://www.framekoi.com/zh-CN/tools/ai-youtube-banner-maker) | 保留介绍，暂缓收费 | 按实际本机预览、指南或待开放能力展示。云端生成及上传编辑须另行审核和验收。 |
+| `/tools/character-animation` | [200](https://www.framekoi.com/tools/character-animation) · sitemap | [200](https://www.framekoi.com/zh-CN/tools/character-animation) · sitemap | 保留介绍并复核真人素材用途 | 允许保留虚构角色示例和工作流。涉及真人肖像、声音或精确口型的功能维持关闭，待审核明确用途、素材权利及防冒充规则。 |
+| `/tools/framepack-video-generator` | [200](https://www.framekoi.com/tools/framepack-video-generator) · sitemap | [200](https://www.framekoi.com/zh-CN/tools/framepack-video-generator) · sitemap | 保留指南 | 提供工作流参考。本地回放、音频或转制能力按实际入口标注。正式收费与专用工具开放均另行审核。 |
+| `/tools/hunyuanvideo-avatar` | [200](https://www.framekoi.com/tools/hunyuanvideo-avatar) · sitemap | [200](https://www.framekoi.com/zh-CN/tools/hunyuanvideo-avatar) · sitemap | 保留指南 | 提供工作流参考。本地回放、音频或转制能力按实际入口标注。正式收费与专用工具开放均另行审核。 |
+| `/tools/icedit-ai-image-editor` | [200](https://www.framekoi.com/tools/icedit-ai-image-editor) | [200](https://www.framekoi.com/zh-CN/tools/icedit-ai-image-editor) | 保留展示，真人云端操作暂缓 | 区分色彩修复、原创素材风格指南与可重绘真人的通用提示词。真人五官重绘须明确禁止，工具不进入首批收费。 |
+| `/tools/image-to-ghibli-style` | [200](https://www.framekoi.com/tools/image-to-ghibli-style) | [200](https://www.framekoi.com/zh-CN/tools/image-to-ghibli-style) | 保留展示，真人云端操作暂缓 | 区分色彩修复、原创素材风格指南与可重绘真人的通用提示词。真人五官重绘须明确禁止，工具不进入首批收费。 |
+| `/tools/image-to-image-ai` | [200](https://www.framekoi.com/tools/image-to-image-ai) · sitemap | [200](https://www.framekoi.com/zh-CN/tools/image-to-image-ai) · sitemap | 保留展示，真人云端操作暂缓 | 区分色彩修复、原创素材风格指南与可重绘真人的通用提示词。真人五官重绘须明确禁止，工具不进入首批收费。 |
+| `/tools/landscape-to-portrait-video-converter-ai` | [200](https://www.framekoi.com/tools/landscape-to-portrait-video-converter-ai) · sitemap | [200](https://www.framekoi.com/zh-CN/tools/landscape-to-portrait-video-converter-ai) · sitemap | 保留本机预览 | 保留本机片段回放或裁切构图预览，准确说明导出状态。当前不收费。 |
+| `/tools/perchance-image-generator` | [200](https://www.framekoi.com/tools/perchance-image-generator) | [200](https://www.framekoi.com/zh-CN/tools/perchance-image-generator) | 保留介绍，暂缓收费 | 按实际本机预览、指南或待开放能力展示。云端生成及上传编辑须另行审核和验收。 |
+| `/tools/video-to-animation-converter` | [200](https://www.framekoi.com/tools/video-to-animation-converter) · sitemap | [200](https://www.framekoi.com/zh-CN/tools/video-to-animation-converter) · sitemap | 保留指南 | 提供工作流参考。本地回放、音频或转制能力按实际入口标注。正式收费与专用工具开放均另行审核。 |
+| `/tools/video-to-ghibli-style` | [200](https://www.framekoi.com/tools/video-to-ghibli-style) · sitemap | [200](https://www.framekoi.com/zh-CN/tools/video-to-ghibli-style) · sitemap | 保留指南 | 提供工作流参考。本地回放、音频或转制能力按实际入口标注。正式收费与专用工具开放均另行审核。 |
+| `/video-effects` | [200](https://www.framekoi.com/video-effects) | [200](https://www.framekoi.com/zh-CN/video-effects) | 保留框架 | 保留首页、工作台或目录。复核卡片和样片，说明各入口当前提供的能力。用户样片公开前须有素材权利与审核记录。 |
+| `/video-effects/ai-angel-video-generator` | [200](https://www.framekoi.com/video-effects/ai-angel-video-generator) · sitemap | [200](https://www.framekoi.com/zh-CN/video-effects/ai-angel-video-generator) · sitemap | 保留教程 | 使用自有或有授权的非违规示例。固定模板或一键重跑若开放生成，也应逐任务走审核。 |
+| `/video-effects/ai-french-kiss-video-generator` | [200](https://www.framekoi.com/video-effects/ai-french-kiss-video-generator) · sitemap | [200](https://www.framekoi.com/zh-CN/video-effects/ai-french-kiss-video-generator) · sitemap | 调整指南 | 候选改为含蓄、虚构成年角色的文字分镜。法式接吻页展示、目录改称浪漫场景分镜，审核时说明原 URL。 |
+| `/video-effects/ai-mermaid-video` | [200](https://www.framekoi.com/video-effects/ai-mermaid-video) · sitemap | [200](https://www.framekoi.com/zh-CN/video-effects/ai-mermaid-video) · sitemap | 调整指南 | 候选使用原创虚构角色和通用文生入口，移除可能用于改动真人身体的首帧引导。 |
+| `/video-effects/ai-muscle-video` | [200](https://www.framekoi.com/video-effects/ai-muscle-video) · sitemap | [200](https://www.framekoi.com/zh-CN/video-effects/ai-muscle-video) · sitemap | 调整指南 | 线上示例是虚构运动员，准备步骤却引导上传真人。候选改为虚构角色的力量动作分镜，进入通用文生。 |
+| `/video-effects/earth-zoom-out` | [200](https://www.framekoi.com/video-effects/earth-zoom-out) · sitemap | [200](https://www.framekoi.com/zh-CN/video-effects/earth-zoom-out) · sitemap | 保留教程 | 使用自有或有授权的非违规示例。固定模板或一键重跑若开放生成，也应逐任务走审核。 |
+| `/video-effects/lab` | [404](https://www.framekoi.com/video-effects/lab) | [404](https://www.framekoi.com/zh-CN/video-effects/lab) | 区分模板参数 | 裸路径返回 404。两个有效模板参数返回 200。核对入口保留完整参数，避免将裸 URL 提交索引。 |
+| `/video-effects/lab?template_id=1200` | [200](https://www.framekoi.com/video-effects/lab?template_id=1200) | [200](https://www.framekoi.com/zh-CN/video-effects/lab?template_id=1200) | 保留教程 | 使用自有或有授权的非违规示例。固定模板或一键重跑若开放生成，也应逐任务走审核。 |
+| `/video-effects/lab?template_id=508` | [200](https://www.framekoi.com/video-effects/lab?template_id=508) | [200](https://www.framekoi.com/zh-CN/video-effects/lab?template_id=508) | 保留教程 | 使用自有或有授权的非违规示例。固定模板或一键重跑若开放生成，也应逐任务走审核。 |
+| `/video-to-video` | [200](https://www.framekoi.com/video-to-video) · sitemap | [200](https://www.framekoi.com/zh-CN/video-to-video) · sitemap | 保留指南 | 提供工作流参考。本地回放、音频或转制能力按实际入口标注。正式收费与专用工具开放均另行审核。 |
+| `/virtual-makeup-try-on` | [200](https://www.framekoi.com/virtual-makeup-try-on) · sitemap | [200](https://www.framekoi.com/zh-CN/virtual-makeup-try-on) · sitemap | 保留教程与本机预览，云端暂缓 | 确认妆色或叠加预览保留原五官和脸型，复核是否有云端上传或改形。云端真人编辑及收费均不进入首批。 |
+| `/what-makeup-suits-my-face-ai` | [200](https://www.framekoi.com/what-makeup-suits-my-face-ai) · sitemap | [200](https://www.framekoi.com/zh-CN/what-makeup-suits-my-face-ai) · sitemap | 保留教程与本机预览，云端暂缓 | 确认妆色或叠加预览保留原五官和脸型，复核是否有云端上传或改形。云端真人编辑及收费均不进入首批。 |

@@ -1,13 +1,13 @@
 import { describe, expect, it } from "vitest";
 import { platformEntries, platformEntry, entryHref, publicPlatformHref } from "./platform-navigation";
 import { platformSearchQuery, resolveHomepageRoute } from "./platform-homepage";
-import { imageEditContent, imageEditPaths, imageEditPath, imageEditPrompt, resolveImageEditOption } from "./platform-image-edit-data";
+import { ageProgressionPath, imageEditContent, imageEditPaths, imageEditPath, imageEditPrompt, resolveImageEditOption } from "./platform-image-edit-data";
 import sitemap from "@/app/sitemap";
 
 describe("图片编辑入口", () => {
   it("已实现的图片工具均登记，未知路由仍不匹配", () => {
     expect(imageEditPaths).toHaveLength(10);
-    for (const path of imageEditPaths) {
+    for (const path of imageEditPaths.filter(path => path !== ageProgressionPath)) {
       expect(imageEditPath(path)).toBe(true);
       expect(resolveHomepageRoute(path)).toEqual({ kind: "image-edit", path });
       expect(platformEntries.find(entry => entry.pathname === path)?.status).toBe("ready");
@@ -22,7 +22,7 @@ describe("图片编辑入口", () => {
     expect(publicPlatformHref("/zh/image-style-converter?tag=a&tag=b#generator", "en"))
       .toBe("/image-style-converter?tag=a&tag=b#generator");
     const urls = sitemap().map(page => page.url);
-    for (const path of imageEditPaths) {
+    for (const path of imageEditPaths.filter(path => path !== ageProgressionPath)) {
       expect(urls).toContain(`https://example.com${path}`);
       expect(urls).toContain(`https://example.com/zh-CN${path}`);
     }

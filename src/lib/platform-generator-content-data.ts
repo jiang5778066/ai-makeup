@@ -2767,16 +2767,6 @@ export const generatorContent:Record<"image"|"gpt"|"nano"|"video",Record<"en"|"z
             "href": "/tools/ai-lip-sync-video-generator"
           },
           {
-            "title": "AI Kissing Video Generator",
-            "description": "Create AI kissing videos from one couple photo or two portraits with romantic motion and natural expression.",
-            "bullets": [],
-            "image": "https://cdn.lantaai.com/videos/51e2dbcd-d34f-43bc-8e4d-a5e01212687f.jpg",
-            "video": "https://cdn.lantaai.com/resources/95715f38-1815-4a07-bec3-2da1d852718c/v1/419a5978-28c3-4c28-97e7-9b7fbe2f8501/w1280.mp4",
-            "prompt": "",
-            "source": "",
-            "href": "/tools/ai-kissing-video-generator"
-          },
-          {
             "title": "AI Hug Video Generator",
             "description": "Turn photos into warm AI hug videos for family memories, friendship moments, and emotional short clips.",
             "bullets": [],
@@ -2803,10 +2793,6 @@ export const generatorContent:Record<"image"|"gpt"|"nano"|"video",Record<"en"|"z
           {
             "src": "https://cdn.lantaai.com/resources/6d8f54f4-4101-45c1-9ef9-3ba2da69df87.webp",
             "alt": "AI Lip Sync Video Generator tool preview"
-          },
-          {
-            "src": "https://cdn.lantaai.com/videos/51e2dbcd-d34f-43bc-8e4d-a5e01212687f.jpg",
-            "alt": "AI Kissing Video Generator preview"
           },
           {
             "src": "https://cdn.lantaai.com/videos/dad2a773-a269-40c6-a9a4-37f6d2c326ac.jpg",
@@ -3365,16 +3351,6 @@ export const generatorContent:Record<"image"|"gpt"|"nano"|"video",Record<"en"|"z
             "href": "/tools/ai-lip-sync-video-generator"
           },
           {
-            "title": "AI 接吻视频生成器",
-            "description": "用一张情侣照片或两张单人肖像生成带有浪漫动作和自然表情的 AI 接吻视频。",
-            "bullets": [],
-            "image": "https://cdn.lantaai.com/videos/51e2dbcd-d34f-43bc-8e4d-a5e01212687f.jpg",
-            "video": "https://cdn.lantaai.com/resources/95715f38-1815-4a07-bec3-2da1d852718c/v1/419a5978-28c3-4c28-97e7-9b7fbe2f8501/w1280.mp4",
-            "prompt": "",
-            "source": "",
-            "href": "/zh/tools/ai-kissing-video-generator"
-          },
-          {
             "title": "AI 拥抱视频生成器",
             "description": "把照片变成温暖的 AI 拥抱视频，适合家庭回忆、友情瞬间和情感短片。",
             "bullets": [],
@@ -3401,10 +3377,6 @@ export const generatorContent:Record<"image"|"gpt"|"nano"|"video",Record<"en"|"z
           {
             "src": "https://cdn.lantaai.com/resources/6d8f54f4-4101-45c1-9ef9-3ba2da69df87.webp",
             "alt": "AI Lip Sync Video Generator tool preview"
-          },
-          {
-            "src": "https://cdn.lantaai.com/videos/51e2dbcd-d34f-43bc-8e4d-a5e01212687f.jpg",
-            "alt": "AI 接吻视频生成器预览图"
           },
           {
             "src": "https://cdn.lantaai.com/videos/dad2a773-a269-40c6-a9a4-37f6d2c326ac.jpg",

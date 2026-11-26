@@ -49,7 +49,8 @@ describe("平台入口与语言", () => {
     ]));
     expect(publicPlatformEntry("image-to-video")?.pathname).toBe("/tools/ai-image-to-video");
     expect(publicPlatformEntry("text-to-video")?.pathname).toBe("/tools/ai-text-to-video");
-    for (const entry of [...platformEntries, ...footerCandidateEntries]) {
+    expect(publicPlatformEntry("age")).toBeUndefined();
+    for (const entry of [...platformEntries, ...footerCandidateEntries].filter(entry => entry.id !== "age")) {
       const { pathname, query } = entry;
       const route = resolveHomepageRoute(pathname, query);
       const sourcePath = pathname === "/" ? "" : pathname;

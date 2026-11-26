@@ -2,7 +2,7 @@ import type { MetadataRoute } from "next";
 import { landingSlugs } from "@/lib/content";
 import { locales, localizePath } from "@/lib/i18n";
 import { siteUrl } from "@/lib/brand";
-import { imageEditPaths } from "@/lib/platform-image-edit-data";
+import { ageProgressionPath, imageEditPaths } from "@/lib/platform-image-edit-data";
 import { localVideoEditorPath } from "@/lib/platform-local-video-editor-data";
 import { paperCollagePath } from "@/lib/platform-paper-collage";
 import { videoReframePath } from "@/lib/platform-video-reframe-data";
@@ -19,7 +19,7 @@ export default function sitemap(): MetadataRoute.Sitemap {
     videoReframePath,
     ...videoEffectGuides,
     ...Object.keys(videoGuides),
-    ...imageEditPaths,
+    ...imageEditPaths.filter(path => path !== ageProgressionPath),
     paperCollagePath,
     ...Object.keys(videoModeTools),
     ...landingSlugs.filter(slug => !["home", "ai-makeup/generator", "ai-makeup/filter"].includes(slug)).map(slug => `/${slug}`)

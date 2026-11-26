@@ -46,11 +46,11 @@ export const videoGuides = {
   },
   "/tools/ai-kissing-video-generator": {
     title: ["Kiss scene", "亲吻场景"],
-    summary: ["Prepare a restrained romantic shot around one brief, clearly framed action.", "为一个短促、构图明确的动作安排克制的浪漫镜头。"],
-    preparation: ["Use two consenting adult subjects and choose a medium shot that shows the angle of both faces.", "使用两位已同意的成年主体，选择能看清双方脸部角度的中景。"],
-    check: ["Let the subjects move once, keep the camera fixed, and review facial continuity.", "让人物只做一次动作，固定镜头，并核对五官是否保持一致。"],
-    prompt: ["Two adult partners exchange a brief kiss on the cheek. One steady medium shot in warm window light.", "两位成年伴侣轻吻脸颊。窗内暖光，单个稳定的中景镜头。"],
-    next: "image"
+    summary: ["Storyboard a brief cheek kiss between fictional adult characters.", "为虚构的成年角色设计短暂亲吻脸颊的分镜。"],
+    preparation: ["Describe two original fictional characters in a medium shot, using text only.", "仅用文字描述两个原创虚构角色，采用中景构图。"],
+    check: ["Keep the shot brief, non-explicit, and focused on the story.", "让镜头简短、含蓄，围绕故事展开。"],
+    prompt: ["Two fictional adult characters share a brief kiss on the cheek before saying goodbye. A steady medium shot in warm window light.", "两个虚构成年角色在道别前轻吻脸颊。窗内暖光，单个稳定的中景镜头。"],
+    next: "text"
   },
   "/tools/ai-lip-sync-video-generator": {
     title: ["Lip sync", "口型同步"],
@@ -109,28 +109,28 @@ export const videoGuides = {
     next: "editor"
   },
   "/video-effects/ai-french-kiss-video-generator": {
-    title: ["French kiss scene", "法式接吻场景"],
-    summary: ["Plan a romantic close scene with a single action and stable framing.", "以一个明确的动作和稳定的构图安排浪漫近景。"],
-    preparation: ["Choose two consenting adult subjects and leave room for a small movement toward each other.", "选择两位已同意的成年主体，给人物靠近留出空间。"],
-    check: ["Keep the lighting and camera consistent, and review the cut for facial continuity.", "保持光线和镜头一致，再检查成片中的人物五官是否连续。"],
-    prompt: ["Two adult partners lean in for a brief kiss. Soft evening light, steady profile framing, no cut.", "两位成年伴侣靠近并短暂接吻，柔和夜间光线，稳定侧面构图，不切镜。"],
-    next: "image"
+    title: ["Romantic scene storyboard", "浪漫场景分镜"],
+    summary: ["Plan a gentle romantic beat using original fictional adult characters.", "用原创虚构成年角色设计一段温和的浪漫情节。"],
+    preparation: ["Describe the characters and setting in text. Give the characters enough room to move in the frame.", "用文字描述角色和场景，给人物留出活动空间。"],
+    check: ["Keep the scene non-explicit and use consistent lighting and camera framing.", "采用含蓄的表现方式，保持光线和构图一致。"],
+    prompt: ["Two fictional adult partners meet at a train platform and hold hands. Soft evening light and a steady medium shot.", "两位虚构成年伴侣在火车站台相遇并牵手。柔和的傍晚光线，稳定的中景。"],
+    next: "text"
   },
   "/video-effects/ai-mermaid-video": {
     title: ["Mermaid effect", "美人鱼特效"],
-    summary: ["Frame a mermaid reveal so the water, silhouette, and tail read clearly.", "通过水面、人物剪影与鱼尾安排清晰的美人鱼亮相镜头。"],
-    preparation: ["Choose a wide first frame with visible water and empty space below the subject.", "选择能看见水面且人物下方留白的宽景首帧。"],
-    check: ["Ask for one slow movement. Preserve the face, waterline, and direction of the light.", "只描述一个缓慢动作，保持五官、水线和光线方向一致。"],
+    summary: ["Frame a fictional mermaid reveal so the water, silhouette, and tail read clearly.", "通过水面、剪影与鱼尾安排虚构美人鱼的亮相镜头。"],
+    preparation: ["Describe an original mermaid character in text with a wide shot and visible waterline.", "用文字描述原创美人鱼角色，采用能看见水线的宽景。"],
+    check: ["Ask for one slow movement and keep the waterline and light direction consistent.", "只描述一个缓慢动作，保持水线和光线方向一致。"],
     prompt: ["A fictional mermaid rolls gently near the surface, revealing a sea-green tail. Keep the horizon steady and the light soft.", "虚构的美人鱼在近水面轻轻转身，露出海绿鱼尾。地平线稳定，光线柔和。"],
-    next: "image"
+    next: "text"
   },
   "/video-effects/ai-muscle-video": {
-    title: ["Muscle effect", "肌肉特效"],
-    summary: ["Design a stylized strength pose around clear posture and consistent lighting.", "以清楚的姿态和稳定的光线安排风格化力量动作。"],
-    preparation: ["Use an authorized adult portrait with visible shoulders and an uncluttered background.", "使用有授权的成年人肖像，露出肩部并保持背景简洁。"],
-    check: ["Choose one pose and review the shape of the arms, clothing, and shoulders throughout the shot.", "选择一个姿势，并检查镜头内手臂、服装和肩膀的轮廓。"],
+    title: ["Strength pose storyboard", "力量动作分镜"],
+    summary: ["Design a strength pose for an original fictional athlete, with clear posture and consistent lighting.", "为原创虚构运动员设计力量动作，保持姿态清楚、光线一致。"],
+    preparation: ["Describe the fictional character, wardrobe, and background in text.", "用文字描述虚构角色、服装和背景。"],
+    check: ["Choose one motion and keep the character's body proportions consistent throughout the shot.", "选择一个动作，保持角色的身体比例在镜头中一致。"],
     prompt: ["A fictional athlete slowly raises both forearms into a strength pose. Keep the outfit and camera fixed with soft side light.", "虚构运动员缓缓抬起两只前臂摆出力量姿势，保持服装和镜头不变，使用柔和侧光。"],
-    next: "image"
+    next: "text"
   }
 } satisfies Record<string, VideoGuide>;
 
