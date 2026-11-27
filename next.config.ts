@@ -10,11 +10,15 @@ const mediaSharpFiles = [
   "node_modules/sharp/node_modules/semver/**/*"
 ];
 
+// 视频执行器使用固定的 Linux x64 制品，运行时校验文件路径和 SHA-256。
+const mediaWorkerFiles = [...mediaSharpFiles, "vendor/ffmpeg/linux-x64/*", "vendor/ffmpeg/COPYING.LGPLv2.1"];
+
 const nextConfig: NextConfig = {
   typedRoutes: false,
   outputFileTracingIncludes: {
     "/api/media/**": mediaSharpFiles,
-    "/api/inngest": mediaSharpFiles,
+    "/api/inngest": mediaWorkerFiles,
+    "/api/internal/media/step": mediaWorkerFiles,
     "/api/creations": mediaSharpFiles,
     "/api/creations/**": mediaSharpFiles
   },
