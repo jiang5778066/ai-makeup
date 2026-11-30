@@ -26,6 +26,15 @@ it('客户端abort传给工作并等待清理，不悬空返回',async()=>{
  const pending=createMediaStepHandler({secret:()=>secret,enabled:()=>true,tick})(request({signal:controller.signal}));await Promise.resolve();controller.abort();await pending;expect(cleaned).toBe(true);
 });
 
+it('接受部署转交的零字节请求正文流',async()=>{
+ const tick=vi.fn(async()=>({processed:false}));
+ const handler=createMediaStepHandler({secret:()=>secret,enabled:()=>true,tick});
+ const body=new ReadableStream<Uint8Array>({start(controller){controller.close()}});
+ const response=await handler(request({body,duplex:'half'} as RequestInit));
+ expect(response.status).toBe(200);
+ expect(await response.json()).toEqual({processed:false});
+ expect(tick).toHaveBeenCalledTimes(1);
+});
 it('接受pg_net固定空JSON包，拒绝额外字段和慢正文abort后清理',async()=>{
  const tick=vi.fn(async()=>({processed:false})),h=createMediaStepHandler({secret:()=>secret,enabled:()=>true,tick});
  expect((await h(request({body:'{}',headers:{authorization:`Bearer ${secret}`,'content-type':'application/json','content-length':'2'}}))).status).toBe(200);

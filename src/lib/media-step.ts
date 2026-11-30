@@ -26,6 +26,6 @@ async function fixedStepBody(request:Request,signal:AbortSignal){
  const abort=()=>{cancel()};signal.addEventListener('abort',abort,{once:true});
  try{
   while(true){signal.throwIfAborted();const next=await reader.read();signal.throwIfAborted();if(next.done)break;size+=next.value.length;if(size>2)return false;chunks.push(next.value)}
-  return Buffer.concat(chunks).toString('utf8')==='{}';
+  return size===0||Buffer.concat(chunks).toString('utf8')==='{}';
  }finally{signal.removeEventListener('abort',abort);await cancel();reader.releaseLock()}
 }
