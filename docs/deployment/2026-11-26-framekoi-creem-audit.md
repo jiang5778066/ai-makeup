@@ -292,7 +292,7 @@ Vercel 管理访问已恢复，团队 `leiths-projects-c9172274` 仍为 Hobby，
 | 原供应商任务 | 提交意图写入约 10.8 秒后，应用转为 `provider_unknown`，供应商随后登记任务。通过同账户已有创作凭据只读核对 RouterTeam 视频历史，找到一条与模型、完整提示词和时间吻合的记录。历史详情与按原 ID 查询均为 200，原 ID 查询返回 `completed`。历史账单字段为 `cost=0.171`，币种及换算口径待确认。生产媒体密钥为敏感变量，未从本地解密取值。 |
 | 成片 | 从供应商结果地址下载的 MP4 为 854,266 字节。正式发布使用的同版本 Linux FFmpeg 与应用校验器在隔离环境中逐帧解码通过，H.264、848×480、25 帧、1,042 毫秒，6 个解码进程均正常回收。成片仍待关联站内原任务并写入私有存储。 |
 | 修复与正式发布 | `4c259b9` 将视频 POST 的首字节和总等待上限分别设为 45 秒和 55 秒。延迟回执测试先复现故障，修复后通过。Node 24 定向 37 项与补充回归 47 项通过，类型检查、改动文件 ESLint、Vercel 生产构建通过。关闭态 `dpl_H7QiLAekY6zBD3YjP1aA6pNXTWSb` 已切至正式域名，健康和域名别名回读一致。支付状态 `available:false`，验收账户生成能力返回 503。修复后未再发送模型任务。 |
-| 原 ID 恢复 | 验收账号查询原任务返回 200，任务仍为 `reconciling / reserved`，无站内成片，普通账号查询为 404。已准备含版本和证据摘要的 `bind_original` 操作。当前 CLI 只有只读能力，现有人工写入合同要求可信操作员及两名独立审批人。原任务、唯一扣款和验收钱包保留待结案。 |
+| 原 ID 恢复 | 验收账号查询原任务返回 200，任务仍为 `reconciling / reserved`，无站内成片，普通账号查询为 404。已准备含版本和证据摘要的 `bind_original` 操作。该次正式验收时 CLI 只有只读能力，人工写入要求可信操作员及两名独立审批人。原任务、唯一扣款和验收钱包保留待结案。 |
 
 图生的正式首帧审核仍缺可用的 Rekognition 配置。待以生产授权身份关联原文生任务、归档成片并验证作品页恢复，再验图生封存首帧审核、真实出片、正式任务失败冲正与长期开启的调度。当前未提交 Creem 商户申请，公开付费关闭。
 
@@ -306,3 +306,27 @@ Vercel 管理访问已恢复，团队 `leiths-projects-c9172274` 仍为 Hobby，
 4. 在管理员配置的运维环境执行 `npx tsx scripts/media-task-reconcile.ts --write --operation <操作文件> --approvals <签名文件> --evidence <证据文件>`。证据摘要、环境作用域、人员角色、签名、任务版本和原租约共同校验，通过后写入审计事件。相同操作重放返回 `replayed:true`。原 ID 成功关联后，用后台原任务路径查询供应商和存入私有结果，再从正式站核对作品播放、归属和结算。
 
 Node 24 的 16 项签名和操作回归通过。在隔离 PostgreSQL 17.11 应用仓库迁移后，用真实 CLI 和恢复事务验证原 ID 绑定成功、只查询和结算一次、跨账号查询拒绝，以及明确失败时只冲正原扣款一次。缺少信任配置、只提供一名审批人或证据字节被改动均被拒绝。供应商、钱包及实际对象存储在此轮使用替身。隔离库和合成密钥已清理，生产操作员及两名审批人尚未登记。
+
+### 生产 Supabase 定时唤醒复验
+
+11 月 30 日使用 Supabase 管理 API 回读组织套餐为 Free，生产实例为 `ACTIVE_HEALTHY`，SQL 为 PostgreSQL 17.6。Vercel 管理 API 回读为 Hobby，项目启用 Fluid Compute，默认函数区域为 `iad1`。当前验收不涉及购买或升档。免费数据库的可用性和商用托管仍须在开放前确认。 [Supabase 可用性说明](https://supabase.com/docs/guides/platform/going-into-prod#availability) · [Vercel Hobby](https://vercel.com/docs/plans/hobby)
+
+生产试验以无密码、非超级用户、无建库或建角色权、无 RLS 绕过权的专用 `LOGIN` 角色托管限时 `pg_cron` 作业。HTTP 扩展与凭据在私有 schema，作业身份只获入口 schema 的 `USAGE` 与固定函数的 `EXECUTE`。回查 `anon`、`authenticated`、`service_role` 和专用角色均无法使用私有 schema 或读取凭据表。托管扩展保有底层 HTTP 函数默认执行 ACL，实际访问由私有 schema 的 `USAGE` 边界阻断。未改动共享 Vault 或默认权限。
+
+同一作业的两轮分钟调度均成功。第一轮确认空扫不发 HTTP，第二轮由专用角色发出固定 POST，正式路由返回预期的 `503 media_step_unconfigured`。按原作业名清理后，作业、临时角色、schema 和新增扩展均已删除，生产媒体任务列表、状态和版本指纹与探针前一致。原始脱敏回执在本地 `.vercel/framekoi-cron-role-probe.receipt.json`。
+
+固定步骤的安装 SQL 位于 `scripts/media-step-cron.sql`。以独立回滚事务在真实生产数据库重放，确认安装阶段无作业，缺少设置、支付环境模式不匹配和过期设置均不发 HTTP。现有到期任务匹配时，入口按固定 URL 发一次 POST 并得到预期关闭态 503。回滚后角色、扩展、schema 和媒体任务指纹已回读一致。原始脱敏回执在 `.vercel/framekoi-cron-install-check.receipt.json`。
+
+正式启用时由部署管理员校验正式域名与目标发布匹配，生成专用随机 Bearer，通过受控配置同时写入 Vercel `MEDIA_STEP_SECRET` 和 `framekoi_media_cron_private.config`，数据库侧使用参数化写入。配置中的支付环境与发布保持一致，数据库到期时间取发布中执行和调度审批的较早期限。安装后由数据库管理员在单事务中切换到专用角色并登记固定作业，作业命令不含凭据。轮换时先暂停作业，更新两端凭据并验证旧值拒绝和新值可用，再启用作业。
+
+```sql
+BEGIN;
+SET LOCAL ROLE framekoi_media_cron;
+SELECT cron.schedule(
+  'framekoi-media-step-v1', '*/2 * * * *',
+  'SELECT framekoi_media_cron_entry.wake()'
+);
+COMMIT;
+```
+
+验收时保留每次运行的状态和时长，核对免认证请求被拒、空扫、到期任务、旧凭据拒绝和进程故障后一轮重扫。定期按此作业 ID 清理逾七天的运行历史，每批最多 1,000 行。停用先关新建，再按该名称取消作业，确认无活动执行后关闭 step 并撤销凭据。原任务和账务历史继续保留。此轮验证使用关闭态正式路由和一次性凭据，持续作业和正式凭据仍未启用，端到端成功回执待开始结算的真实任务复验。
