@@ -295,3 +295,14 @@ Vercel 管理访问已恢复，团队 `leiths-projects-c9172274` 仍为 Hobby，
 | 原 ID 恢复 | 验收账号查询原任务返回 200，任务仍为 `reconciling / reserved`，无站内成片，普通账号查询为 404。已准备含版本和证据摘要的 `bind_original` 操作。当前 CLI 只有只读能力，现有人工写入合同要求可信操作员及两名独立审批人。原任务、唯一扣款和验收钱包保留待结案。 |
 
 图生的正式首帧审核仍缺可用的 Rekognition 配置。待以生产授权身份关联原文生任务、归档成片并验证作品页恢复，再验图生封存首帧审核、真实出片、正式任务失败冲正与长期开启的调度。当前未提交 Creem 商户申请，公开付费关闭。
+
+### 原任务签名恢复操作
+
+运维 CLI 已接入现有恢复事务。`--task UUID` 查询状态与版本。写入由受控运维环境执行，该环境持有数据库连接和登记公钥，签署人分别持有自己的 Ed25519 私钥。生产、预览和隔离环境使用各自的签名作用域和公钥配置。
+
+1. 运维管理员在受控环境配置 `MEDIA_OPERATION_TRUSTED_SIGNERS`。配置为 `{"scope":"环境标识","signers":[{"subject":"人员标识","publicKey":"SPKI DER 的无填充 base64url","roles":["media_reconcile"]}]}`。操作员使用 `media_reconcile`，两名独立审批人各使用 `media_approve`。确认失败并进入原扣款冲正的操作员还需 `media_settlement`。人员标识与公钥均须唯一，信任配置由掌握运行环境的管理员登记。
+2. 从 `--task` 取得当前任务版本，核查供应商原 ID、任务模式、完整提示词摘要、结果和证据文件。生成操作 JSON，当次证据文件的 SHA-256 填入 `evidenceSha256`。本次受控文生已封存对应 `bind_original` 操作与证据。超过原先 24 小时窗口的任务仍停在人工核对，不延长自动查询期限。
+3. 各人核对同一操作和证据后，执行 `npx tsx scripts/media-task-reconcile.ts --signing-payload <环境标识> <操作文件>` 生成签署字节。使用 Ed25519 对完整输出签名，保留末尾换行。无填充 base64url 签名写入 `{"operator":{"subject":"操作员","signature":"签名"},"approvals":[{"subject":"审批人一","signature":"签名"},{"subject":"审批人二","signature":"签名"}]}`。私钥由各签署人分别保管。
+4. 在管理员配置的运维环境执行 `npx tsx scripts/media-task-reconcile.ts --write --operation <操作文件> --approvals <签名文件> --evidence <证据文件>`。证据摘要、环境作用域、人员角色、签名、任务版本和原租约共同校验，通过后写入审计事件。相同操作重放返回 `replayed:true`。原 ID 成功关联后，用后台原任务路径查询供应商和存入私有结果，再从正式站核对作品播放、归属和结算。
+
+Node 24 的 16 项签名和操作回归通过。在隔离 PostgreSQL 17.11 应用仓库迁移后，用真实 CLI 和恢复事务验证原 ID 绑定成功、只查询和结算一次、跨账号查询拒绝，以及明确失败时只冲正原扣款一次。缺少信任配置、只提供一名审批人或证据字节被改动均被拒绝。供应商、钱包及实际对象存储在此轮使用替身。隔离库和合成密钥已清理，生产操作员及两名审批人尚未登记。
