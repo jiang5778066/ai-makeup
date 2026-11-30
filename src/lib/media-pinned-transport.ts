@@ -57,7 +57,7 @@ function createWire(options:Options){
    });
   }catch{throw fault()}finally{clearTimeout(timer);signal?.removeEventListener('abort',abort);cancel();active--;activeDns--}
  };
- const send=async(url:URL,pin:Address,max:number,method:'GET'|'POST'='GET',headers:Record<string,string>={},body?:string)=>{
+ const send=async(url:URL,pin:Address,max:number,method:'GET'|'POST'='GET',headers:Record<string,string>={},body?:string,deadline={firstByte:10000,total:30000})=>{
   checkMediaExecution();const signal=mediaExecutionSignal();
   assertMediaUrl(url.href,hosts);
   const evidence=pins.get(pin);
@@ -71,7 +71,7 @@ function createWire(options:Options){
    const fail=()=>{if(finished)return;finished=true;clear();if(req){req.once('close',()=>reject(fault()));response?.destroy();req.destroy()}else{response?.destroy();reject(fault())}};
    const timer=(ms:number)=>{const id=setTimeout(()=>fail(),ms);timers.push(id);return id};
    signal?.addEventListener('abort',abort,{once:true});
-   timer(30000);const connection=timer(5000),firstByte=timer(10000);
+   timer(deadline.total);const connection=timer(5000),firstByte=timer(deadline.firstByte);
    try{
     req=(options.request??httpsRequest)({protocol:'https:',hostname:pin.address,family:4,port:443,servername:url.hostname,rejectUnauthorized:true,checkServerIdentity:(_host,cert)=>checkServerIdentity(url.hostname,cert),method,path:url.pathname+url.search,agent:false,maxHeaderSize:16384,headers:{Host:url.hostname,Accept:'*/*','Accept-Encoding':'identity',...headers}},r=>{
      response=r;clearTimeout(connection);clearTimeout(firstByte);
@@ -108,7 +108,9 @@ function createPinnedProviderHttp(kind:'images'|'videos',options:Omit<Options,'h
   const validQuery=kind==='videos'&&request.method==='GET'?url.search==='?model=grok-imagine-video-1.5':!url.search;
   if(!validQuery||request.method==='POST'&&url.pathname!==base||request.method==='GET'&&(!url.pathname.startsWith(base+'/')||!url.pathname.slice(base.length+1)||url.pathname.slice(base.length+1).includes('/'))||!request.key||/[\r\n]/.test(request.key)||request.body&&Buffer.byteLength(request.body)>32768)throw fault();
   const [pin]=await wire.resolve(url.hostname);
-  const r=await wire.send(url,pin,256*1024,request.method,{Authorization:`Bearer ${request.key}`,'Content-Type':'application/json',...(request.body?{'Content-Length':String(Buffer.byteLength(request.body))}:{})},request.body);
+  // 视频提交回执可晚于十秒，仍需在分钟唤醒的 HTTP 请求结束前落库。
+  const deadline=kind==='videos'&&request.method==='POST'?{firstByte:45000,total:55000}:undefined;
+  const r=await wire.send(url,pin,256*1024,request.method,{Authorization:`Bearer ${request.key}`,'Content-Type':'application/json',...(request.body?{'Content-Length':String(Buffer.byteLength(request.body))}:{})},request.body,deadline);
   return {status:r.status,body:r.bytes};
  };
 }

@@ -2,7 +2,7 @@
 import {it,expect,vi,afterEach} from 'vitest';
 import {EventEmitter} from 'node:events';
 import {Readable} from 'node:stream';
-import {createPinnedMediaTransport,createPinnedImageHttp,type MediaDnsResolver} from './media-pinned-transport';
+import {createPinnedMediaTransport,createPinnedImageHttp,createPinnedVideoHttp,type MediaDnsResolver} from './media-pinned-transport';
 import type {request as httpsRequest} from 'node:https';
 
 type Address={address:string;family:4|6};
@@ -58,6 +58,34 @@ it('全量A和AAAA拒混合私网、IPv6和保留地址；正常固定IPv4且TLS
  const [pin]=await t.resolve(host);expect((await t.request(url,pin)).status).toBe(200);
  expect(f.calls[0]).toMatchObject({hostname:'8.8.8.8',servername:host,rejectUnauthorized:true,agent:false,headers:{Host:host,'Accept-Encoding':'identity'}});
  expect(f.calls[0].headers).not.toHaveProperty('Authorization');expect(f.calls[0].headers).not.toHaveProperty('Cookie');expect(factory).toHaveBeenCalledOnce();
+});
+
+it('视频提交可接收十秒后到达的首字节，供应商查询仍按原时限终止',async()=>{
+ vi.useFakeTimers();
+ const request=vi.fn((_options:Record<string,unknown>,done:(r:Readable)=>void)=>{
+  const socket=new EventEmitter();
+  let response:ReturnType<typeof setTimeout>;
+  const req=Object.assign(new EventEmitter(),{
+   destroy:()=>{clearTimeout(response);queueMicrotask(()=>req.emit('close'))},
+   end:()=>{
+    req.emit('socket',socket);socket.emit('secureConnect');
+    response=setTimeout(()=>done(Object.assign(Readable.from([Buffer.from('ok')]),{statusCode:200,headers:{}})),12000);
+   },
+  });
+  return req;
+ });
+ const http=createPinnedVideoHttp({resolver:resolverFor([{address:'8.8.8.8',family:4}]),request:request as unknown as typeof httpsRequest});
+ const videos='https://api.router.team/api/public/creative-center/videos';
+ const result=Promise.allSettled([
+  http({url:videos,method:'POST',key:'local-only',body:'{}'}),
+  http({url:`${videos}/original?model=grok-imagine-video-1.5`,method:'GET',key:'local-only'}),
+ ]);
+ await vi.advanceTimersByTimeAsync(12000);
+ expect(await result).toEqual([
+  {status:'fulfilled',value:{status:200,body:Buffer.from('ok')}},
+  {status:'rejected',reason:expect.objectContaining({code:'media_transport_rejected'})},
+ ]);
+ expect(request).toHaveBeenCalledTimes(2);
 });
 
 it('拒重定向、压缩、超流和未经验证pin；Bearer不能交给下载域或未知路径',async()=>{
@@ -146,7 +174,6 @@ it('只有ENODATA为空；DNS错误、同步错误、工厂错误都去密清理
  expect(f.calls).toHaveLength(0);expect(vi.getTimerCount()).toBe(0);
 });
 
-import {createPinnedVideoHttp} from './media-pinned-transport';
 it('视频HTTP固定POST/原ID带唯一model查询；拒额外query且仍用同一pin机制',async()=>{
  const f=fixture(),http=createPinnedVideoHttp({resolver:resolverFor([{address:'8.8.8.8',family:4}]),request:f.wire});
  const base='https://api.router.team/api/public/creative-center/videos';
