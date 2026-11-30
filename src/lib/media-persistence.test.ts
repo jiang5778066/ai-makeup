@@ -402,6 +402,59 @@ sqlIt('暂停后的双签原ID绑定不重置24小时时钟，扫描不留下可
  expect((await store.get(task.id))?.next_action_at).toBeNull();
 });
 
+sqlIt('超龄任务经签名仅查询原 ID，确认完成后可私有入库且只结算一次', async () => {
+ const user = await seed();
+ const {task} = await create(user);
+ const original = `completed-${task.id}`;
+ const claimed = (await store.claim(task.id))!.task;
+ const unknown = (await store.transition(claimed, {status:'reconciling', stage:'submission'}))!;
+ await store.release(unknown);
+ await database.execute(sql`UPDATE media_tasks SET submission_intent_at=now()-interval '25 hours' WHERE id=${task.id} RETURNING id`);
+ await store.claim(task.id);
+ const paused = (await store.get(task.id))!;
+ expect(paused.error_code).toBe('media_manual_review_required');
+ const [submission] = await database.execute(sql`SELECT submission_intent_at FROM media_tasks WHERE id=${task.id}`);
+ const operation = {action:'recover_completed', taskId:task.id, operationId:randomUUID(), expectedVersion:paused.state_version,
+  caseId:'isolated-completed', evidenceSha256:'a'.repeat(64), providerTaskId:original} as const;
+ const locate = vi.fn<MediaProvider['query']>();
+ const verify = vi.fn(async (_credential:unknown, operationHash:string) => ({subject:'operator',roles:['media_reconcile'],operationHash,approvalSubjects:['a','b']}));
+ const ops = createMediaOperations(store, verify, locate);
+ locate.mockResolvedValueOnce({kind:'accepted',taskId:original});
+ await expect(ops.apply(operation,null)).rejects.toThrow('media_original_not_confirmed');
+ locate.mockResolvedValueOnce({kind:'complete',taskId:'other-id',locator:'https://trusted.invalid/other'});
+ await expect(ops.apply(operation,null)).rejects.toThrow('media_original_not_confirmed');
+ expect(await store.get(task.id)).toMatchObject({state_version:paused.state_version,provider_task_id:null,result_locator:null});
+ locate.mockImplementationOnce(async () => {
+  await database.execute(sql`UPDATE media_tasks SET state_version=state_version+1 WHERE id=${task.id} RETURNING id`);
+  return {kind:'complete',taskId:original,locator:'https://trusted.invalid/original'};
+ });
+ await expect(ops.apply(operation,null)).rejects.toThrow('operation_state_conflict');
+ await expect(ops.apply(operation,null)).rejects.toThrow('operation_state_conflict');
+ expect(locate).toHaveBeenCalledTimes(3);
+ expect(await store.get(task.id)).toMatchObject({provider_task_id:null,result_locator:null});
+ const current = {...operation,expectedVersion:paused.state_version+1,operationId:randomUUID()};
+ locate.mockResolvedValueOnce({kind:'complete',taskId:original,locator:'https://trusted.invalid/original'});
+ await expect(ops.apply(current,null)).resolves.toMatchObject({replayed:false});
+ await expect(ops.apply(current,null)).resolves.toMatchObject({replayed:true});
+ expect(locate).toHaveBeenCalledTimes(4);
+ expect(locate.mock.calls.every(([id, row])=>id===original&&row.id===task.id)).toBe(true);
+ const staged = (await store.get(task.id))!;
+ expect(staged).toMatchObject({status:'storing',credit_state:'reserved',provider_task_id:original,
+  result_locator:'https://trusted.invalid/original',submission_intent_at:submission.submission_intent_at,error_code:null});
+ const writes = vi.fn(storage.store);
+ const processor = createMediaProcessor(store,{get:()=>undefined},{...storage,store:writes},{singleStep:true});
+ await processor(task.id);
+ await processor(task.id);
+ expect(writes).toHaveBeenCalledTimes(1);
+ expect(await store.get(task.id)).toMatchObject({status:'done',credit_state:'settled'});
+ expect(await store.read(await seed(),task.id)).toBeNull();
+ const [money]=await database.execute(sql`SELECT count(*) FILTER (WHERE reason='generation')::int AS debits,
+  count(*) FILTER (WHERE reason='refund')::int AS refunds FROM credits_ledger WHERE ref_id=${task.id}`);
+ expect(money).toEqual({debits:1,refunds:0});
+ const [audits]=await database.execute(sql`SELECT count(*)::int AS n FROM media_task_events WHERE task_id=${task.id} AND event_type='recover_completed'`);
+ expect(audits.n).toBe(1);
+});
+
 sqlIt('稳定提交起点25小时且updated_at刚刷新仍持久暂停，扫描与排队事件均零GET',async()=>{
  const u=await seed(),{task}=await create(u),c=(await store.claim(task.id))!.task;
  await store.transition(c,{status:'waiting',taskId:'aged-'+task.id});

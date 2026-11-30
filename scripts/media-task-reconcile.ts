@@ -27,7 +27,12 @@ export async function mediaReconcileMain(args: string[]) {
   const operation = JSON.parse(raw) as MediaOperation;
   const credential: unknown = JSON.parse(approvals);
   if (operation?.evidenceSha256 !== createHash('sha256').update(evidence).digest('hex')) throw new MediaFault('media_operation_evidence_mismatch');
-  return createMediaOperations(createMediaStore(), verifier).apply(operation, credential);
+  return createMediaOperations(createMediaStore(), verifier, async (id, task) => {
+    const { getMediaRuntime } = await import('../src/lib/media-runtime');
+    const provider = getMediaRuntime().providers.get(task.model);
+    if (!provider?.modes.includes(task.mode)) throw new MediaFault('media_original_query_unconfigured', 503);
+    return provider.query(id, task);
+  }).apply(operation, credential);
 }
 
 async function run(args: string[]) {

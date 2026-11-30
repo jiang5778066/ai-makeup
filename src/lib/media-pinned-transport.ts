@@ -2,6 +2,7 @@ import {MEDIA_VIDEO_MAX_BYTES} from './media-video-contract';
 import {mediaExecutionSignal,checkMediaExecution} from './media-execution';
 import {Resolver} from 'node:dns/promises';
 import {request as httpsRequest} from 'node:https';
+import {BlockList,isIP} from 'node:net';
 import {checkServerIdentity} from 'node:tls';
 import {MediaFault} from './media-contracts';
 import {assertMediaUrl,publicMediaAddress,type PinnedTransport} from './media-security';
@@ -18,8 +19,16 @@ type Options={hosts:readonly string[];resolver?:()=>MediaDnsResolver;dnsTimeoutM
 const fault=()=>new MediaFault('media_transport_rejected',503);
 // 跨wire也有限额；不排队，超时后底层未settled时不提前归还名额。
 const GLOBAL_DNS_LIMIT=8;
+const ipv6GlobalUnicast=new BlockList();
+ipv6GlobalUnicast.addSubnet('2000::',3,'ipv6');
+const ipv6SpecialUse=new BlockList();
+ipv6SpecialUse.addSubnet('2001::',23,'ipv6');
+ipv6SpecialUse.addSubnet('2001:db8::',32,'ipv6');
+ipv6SpecialUse.addSubnet('2002::',16,'ipv6');
+ipv6SpecialUse.addSubnet('3fff::',20,'ipv6');
+const isPublicIpv6=(address:string)=>isIP(address)===6&&ipv6GlobalUnicast.check(address,'ipv6')&&!ipv6SpecialUse.check(address,'ipv6');
 let activeDns=0;
-function createWire(options:Options){
+function createWire(options:Options,allowDualStack=false){
  const hosts=Object.freeze([...options.hosts]);
  const timeout=options.dnsTimeoutMs??3000,limit=options.maxDnsConcurrent??4;
  if(!Number.isInteger(timeout)||timeout<1||timeout>3000||!Number.isInteger(limit)||limit<1||limit>GLOBAL_DNS_LIMIT)throw fault();
@@ -47,9 +56,16 @@ function createWire(options:Options){
     const answer=answers[i];
     if(answer.status==='rejected'){
      if(!answer.reason||answer.reason.code!=='ENODATA')throw fault();
-    }else for(const address of answer.value)addresses.push({address,family:i===0?4:6});
+     continue;
+    }
+    if(i===1){
+     // 成片 CDN 可同时提供公网 AAAA，下载仍只为 A 记录签发 IPv4 固定地址。
+     if(answer.value.some(address=>!allowDualStack||!isPublicIpv6(address)))throw fault();
+     continue;
+    }
+    for(const address of answer.value)addresses.push({address,family:4});
    }
-   if(!addresses.length||addresses.some(a=>a.family!==4||!publicMediaAddress(a.address)||a.address.startsWith('192.88.99.')))throw fault();
+   if(!addresses.length||addresses.some(a=>!publicMediaAddress(a.address)||a.address.startsWith('192.88.99.')))throw fault();
    return addresses.map(address=>{
     const pin=Object.freeze({...address});
     pins.set(pin,Object.freeze({host,...address}));
@@ -91,7 +107,7 @@ function createWire(options:Options){
  return {resolve,send};
 }
 export function createPinnedMediaTransport(options:Options):PinnedTransport{
- const wire=createWire(options);
+ const wire=createWire(options,true);
  return {resolve:wire.resolve,async request(url,pin,max=16*1024*1024){if(!Number.isSafeInteger(max)||max<1||max>MEDIA_VIDEO_MAX_BYTES)throw fault();const r=await wire.send(url,pin,max);return {status:r.status,contentType:r.contentType,body:(async function*(){yield r.bytes})()}}};
 }
 export function createPinnedImageHttp(options:Omit<Options,'hosts'>={}):ImageHttp{

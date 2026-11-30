@@ -44,10 +44,14 @@ function controlled(autoCancel=true){
 const finish=(session:ReturnType<typeof controlled>['sessions'][number],address:string)=>{session.a.resolve([address]);session.aaaa.reject(noData())};
 afterEach(()=>vi.useRealTimers());
 
-it('全量A和AAAA拒混合私网、IPv6和保留地址；正常固定IPv4且TLS保持原域',async()=>{
+it('全量 A 和 AAAA 拒绝私网和保留地址，下载仍固定公网 IPv4 并校验原域 TLS',async()=>{
  for(const addresses of [
   [{address:'8.8.8.8',family:4},{address:'127.0.0.1',family:4}],
-  [{address:'8.8.8.8',family:4},{address:'2001:4860:4860::8888',family:6}],
+  [{address:'8.8.8.8',family:4},{address:'::1',family:6}],
+  [{address:'8.8.8.8',family:4},{address:'::ffff:10.0.0.1',family:6}],
+  [{address:'8.8.8.8',family:4},{address:'2001:db8::1',family:6}],
+  [{address:'8.8.8.8',family:4},{address:'2002:c0a8:101::1',family:6}],
+  [{address:'2606:4700::1111',family:6}],
   [{address:'192.88.99.1',family:4}],[],
  ] as Address[][]){
   const f=fixture(),t=createPinnedMediaTransport({hosts:[host],resolver:resolverFor(addresses),request:f.wire});
@@ -58,6 +62,21 @@ it('全量A和AAAA拒混合私网、IPv6和保留地址；正常固定IPv4且TLS
  const [pin]=await t.resolve(host);expect((await t.request(url,pin)).status).toBe(200);
  expect(f.calls[0]).toMatchObject({hostname:'8.8.8.8',servername:host,rejectUnauthorized:true,agent:false,headers:{Host:host,'Accept-Encoding':'identity'}});
  expect(f.calls[0].headers).not.toHaveProperty('Authorization');expect(f.calls[0].headers).not.toHaveProperty('Cookie');expect(factory).toHaveBeenCalledOnce();
+});
+
+it('公网双栈成片仅固定校验通过的 IPv4，不连接 IPv6',async()=>{
+ const {wire,calls}=fixture();
+ const addresses=[{address:'8.8.8.8',family:4},{address:'2606:4700::1111',family:6}] as const;
+ const resolver=resolverFor([...addresses]);
+ const transport=createPinnedMediaTransport({hosts:[host],resolver,request:wire});
+ const pins=await transport.resolve(host);
+ expect(pins).toEqual([addresses[0]]);
+ await expect(transport.request(url,pins[0])).resolves.toMatchObject({status:200});
+ expect(calls).toHaveLength(1);
+ expect(calls[0]).toMatchObject({hostname:'8.8.8.8',servername:host,rejectUnauthorized:true});
+ const provider=createPinnedImageHttp({resolver,request:wire});
+ await expect(provider(imageRequest)).rejects.toThrow('media_transport_rejected');
+ expect(calls).toHaveLength(1);
 });
 
 it('视频提交可接收十秒后到达的首字节，供应商查询仍按原时限终止',async()=>{
