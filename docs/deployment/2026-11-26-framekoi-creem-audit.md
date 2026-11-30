@@ -209,3 +209,63 @@ Vercel CLI 先前错误创建了一个空项目 `leiths-projects-c9172274/framek
 Creem 草稿仍为提审确认页。Orca 的 Creem 回信监控已启用，最近一次检查在北京时间 20:00，Inbox 与 Spam 均无匹配邮件。
 
 [Vercel 受保护候选](https://vercel.com/leiths-projects-c9172274/ai-makeup/HXx92xH1b4t9Qhd33CHyi1PSg6j7)
+
+## 11 月 27 日正式接入与复验
+
+`www.framekoi.com` 已切换到源码 `332b6aba81d1c7175c7fa4caad0959c00860f9c0`、Vercel 部署 `dpl_8dx5jXfyu4zuNmV5G1XvDu74gGma`。上一正式部署为 `dpl_GBKDym8KtNWr6HX9RBSbKhJZCwFy`。切换前后核对了健康接口、双语定价、图生和文生、条款和审核政策及 108 个站点地图地址，正式切换后也复核了首页与隐私政策。正式购买状态为 `available:false`，双语定价按钮保持禁用。 [Vercel 正式部署](https://vercel.com/leiths-projects-c9172274/ai-makeup/8dx5jXfyu4zuNmV5G1XvDu74gGma)
+
+- 使用生产共享池的 5432 会话连接和严格 TLS 运行仓库迁移入口。结构与日志预检确认只缺 `0005_creem_video_wallet`，应用后再读结构契约，六条迁移全数一致且无待执行项。
+- 已配置正式 Creem 媒体密钥和独立结账密钥。合成纸船提示词的正式 Moderation API 返回 `200 allow`，钱包只读探测返回 `200`。使用正式结账密钥从 Creem API 回读 `prod_6JXS5N5wasJN2AC2Su45vy`，模式 `prod`，一次性 8 美元，自动发放 100 生成积分且消费要求审核 ID。
+- 正式 Webhook `wh_5oKQLBnw26DqBNrHhYFTke` 已启用。目标为 `https://www.framekoi.com/api/webhooks/creem`，订阅 `checkout.completed`、`refund.created` 和 `dispute.created`。受保护候选和正式域名的签名检查都返回无签名 `401`、合法签名 `200`。合法探针为应用忽略的合成事件，未触发账务写入。正式结账与平台真实订单投递留待商户审核链路验收。
+- Creem 沙箱真实 Chromium 已完成限定于测试商品的一次性 100% 折扣结账。收据显示订单金额 800 美分、折扣 800 美分、实付和应付均为 0，结账 `completed`、订单 `paid`，钱包确认该订单自动发放 100 积分。此次实际订单含交易标识，省略或为空的事件形态仍以签名替身覆盖。
+- 已在 Vercel 保存同 Supabase 项目的存储服务凭据及现有 RouterTeam Creative Center 凭据。三个私有桶用同一服务角色回读，限制为 8、8、45 MiB。RouterTeam `/config` 返回 Grok Imagine Video 1.5 按秒计费，480p 单价 0.18 美元、账户倍率 3，当前 1 秒规格的核算值为 0.54 美元。此处是配置回读，没有新增模型调用或真实结算验证。
+- FFmpeg 和 FFprobe 的哈希及 `0755` 模式与先前 Linux x64 和 Vercel 探针一致，两个媒体路由的 Next 追踪与 Vercel 函数文件映射均含这两个文件。本机预构建的函数架构为 ARM64，实际部署改由 Vercel 云端从源码构建。本轮通过部署健康与页面检查，实际业务路由中的视频解码随生成履约验收复验。
+
+Creem 草稿已切回实时模式并保留在确认页，四条声明均未勾选。AWS 控制台停在登录页，Inngest 控制台也要求登录。首帧 Rekognition 和持久调度尚未接通，正式域名仍缺图生和文生的完整审核、结算、生成及恢复证据。Orca Creem 邮件监控已运行到北京时间 10:30，未发现匹配邮件。 [Creem 提审条件](https://docs.creem.io/merchant-of-record/account-reviews/ai-wrapper-compliance#before-you-request-review-or-re-review)
+
+## 11 月 28 日现有服务复核
+
+用户说明从未登录 AWS 和 Inngest。Inngest 是现有后台执行的可选方案。Vercel Queues 的 Beta 支持各套餐，具备持久消息、延时和重试。若沿用已有数据库执行步骤，Supabase Cron 也是候选。生产库严格 TLS 只读复查显示 `pg_cron` 1.6.4 与 `pg_net` 0.20.0 可安装、目前均未启用，`cron.use_background_workers=off`。因此两条调度路径都尚未通过目标环境验收。 [Vercel Queues](https://vercel.com/docs/queues) · [Supabase Cron](https://supabase.com/docs/guides/cron)
+
+此前对原 Vercel 团队的实查记录为 Hobby。本轮 CLI 查询超时，未取得新的套餐结果。Vercel 当前条款限定 Hobby 为个人或非商业使用。若团队仍为 Hobby，正式收费前需将托管切换到允许商业使用的套餐或环境。 [Vercel 条款](https://vercel.com/legal/terms) · [Vercel Pro 价格](https://vercel.com/docs/plans/pro-plan#platform-fee)
+
+图生仍需对封存首帧核验内容和人物，现有实现依赖 Rekognition。Creem Moderation API 处理文字提示词，覆盖文生和图生的提示词审核。若缺少满足同等合同的首帧服务，仅文生首发涉及提审范围调整，需同步调整页面与申请材料并完成正式环境验收。正式购买接口复查为 `available:false`，申请仍为草稿。 [Creem Moderation API](https://docs.creem.io/features/moderation)
+
+## 11 月 30 日正式站验收
+
+正式域名健康回执为 `ready`，源码仍为 `332b6aba81d1c7175c7fa4caad0959c00860f9c0`。英中图生与文生的四个规范工具入口均为 200。使用同一 Supabase 项目创建已确认的临时合成账号，建立真实会话，无邮件发送。正式 `/api/account/session` 返回 200 且账号归属匹配。下面是从正式域名得到的结果。
+
+| 验收项 | 结果 |
+| --- | --- |
+| 后台执行 | `POST /api/internal/media/step` 返回 `503 media_step_unconfigured`。严格 TLS 只读回查确认生产媒体任务表存在，`pg_cron` 与 `pg_net` 均未安装，也没有作业表或请求队列。本轮 Vercel 管理 API 连接超时，无法回读当前套餐或配置候选执行器。 |
+| 登录后生成 | `/api/media/capabilities` 返回 503，所有模式关闭。文生与图生报价均返回 `503 media_pricing_unavailable`，未取得报价或创建任务。 |
+| 任务查询与结账 | 登录后查询合成的不存在任务 ID 返回 404。登录后和匿名结账状态均为 `available:false`。 |
+| 临时账号 | 删除返回 200，复查返回 404。测试未调用结账、模型提交或生成积分扣款。 |
+
+Node 24 定向回归 137 项、真实 FFmpeg 与数据库连接生命周期 19 项、独立 PostgreSQL 17.11 迁移和 Creem 扣款及原扣款冲正 29 项通过。另有 49 项媒体 SQL 用例要求原 Orca 隔离库配置，本轮未启用。临时 PostgreSQL 容器已清理。本地结果覆盖替身供应商的原 ID 恢复及并发控制。正式站验收停在后台执行和报价，尚无生产模型输出、原 ID 恢复或扣款冲正回执。正式域名、生产配置和 Creem 申请提交状态未变更。
+
+### 后台执行与正式域名复验
+
+Vercel 管理访问已恢复，团队 `leiths-projects-c9172274` 仍为 Hobby，项目为 `ai-makeup`。确认 `www.framekoi.com` 是已核验自有域名，`framekoi.com` 转向该域名。发布前正式部署为 `dpl_8dx5jXfyu4zuNmV5G1XvDu74gGma`。
+
+- 生产库的限量 `pg_cron` 和 `pg_net` 探针向旧正式路由送达一次匿名 POST，得到预期 `503 media_step_unconfigured`。探针停用后按名称取消，扩展和临时表已删除。另一次回滚测试发现 `anon`、`authenticated`、`service_role` 默认都能读取 `net.http_request_queue`，现有角色尝试撤销后权限仍在，因此未用该队列传递认证头。
+- Vercel 受保护候选 `dpl_C7xA5cqFrpwkVnnaZusrPWQVwBNQ` 复现零字节 POST 返回 400，固定 `{}` 返回 200。复现测试先失败，随后最小修复允许零字节流以及严格的 `{}`，保留查询字段及其他正文拒绝。Node 24 定向 41 项、类型检查、改动文件 ESLint 和差异检查通过。修复提交为 `d487e3343586307f10ef0ee5032d7ea61b4b03fa`。
+- 修复候选 `dpl_ANQxw6VgCQD5BrP2DRpzZW16EHPL` 证明匿名部署受保护，缺少及错误密钥为 401，查询字段与额外 JSON 字段为 400，合法零字节和固定 `{}` 均返回 `200 {"processed":false}`。同一候选已切换到正式域名，健康回执对应修复提交。正式域名缺少及错误密钥为 401，带参为 400，两种合法正文均为空扫描 200。购买状态为 `available:false`，匿名生成能力查询为 401，英中图生和文生的四个 `/tools/` 规范入口均为 200。
+- 生产 Supabase 用私有 schema 中的 `http` 扩展完成两次受控测试，分别调用受保护候选和 `www.framekoi.com`。`anon`、`authenticated`、`service_role` 均无该 schema 和凭据表读取权限。正式请求于北京时间 12:02:01 返回 `200 {"processed":false}`。探针最多发送一次，作业、扩展和私有 schema 已清理，清理后正式媒体表仍为 0 条。该结果只证明已认证定时唤醒和数据库空扫描。
+- 同项目的临时受保护队列候选 `dpl_d9CvUNWTsnbuuQQT3Z6QZmvjPXci` 以 OIDC 发布一条合成消息，私有消费者的外部 HTTP 请求返回 404。实际日志显示同一消息在北京时间 11:28:28 首次处理故意失败，11:28:34 第二次处理成功确认。队列使用一条合成消息。该临时部署与首轮空扫描候选均按部署 ID 清理，发布前的旧正式部署保留作为回退。Vercel Queues 按部署分区，长期接入还需为跨部署和漏发后的待处理任务规定补扫。 [队列部署与重试](https://vercel.com/docs/queues/concepts#deployments-and-versioning)
+
+真实文生和图生尚无正式站报价、Creem 审核关联扣减、后台成片、原 ID 恢复及明确失败冲正回执。已确认正式 Creem 审核和 RouterTeam 凭据存在，但未启用生成运行和报价配置。图生首帧审核尚无可用 Rekognition 配置。旧供应商试跑的最终结算额仍缺可核对回执，新一轮真实生成需核定可用的费用上限。持续调度仍须用有任务的受控样本复验。公众购买仍关闭，Creem 按原要求保留申请草稿，正式审核前完成线上审核及交付验证，商业开放还需合适的 Vercel 托管套餐。 [Creem 提审要求](https://docs.creem.io/merchant-of-record/account-reviews/ai-wrapper-compliance#before-you-request-review-or-re-review) · [Vercel Hobby](https://vercel.com/docs/plans/hobby)
+
+### 正式站后台有任务复验与钱包权限核对
+
+| 验收项 | 实测结果 |
+| --- | --- |
+| 正式后台领取及推进 | 北京时间 12:23，生产 Supabase Cron 使用私有 HTTP 扩展向正式域名发送一次认证请求。合成任务从 `submitting` 推进到 `reconciling / media_manual_review_required`，保留原提交标识、释放租约，并且只写入一条 `automatic_query_paused` 事件。该分支返回 `200 {"processed":false}`，实际推进由数据库前后状态及事件证明。再次唤醒未增加事件。没有模型调用或钱包交易。Cron 作业、扩展、私有 schema、合成任务及账号均已清理，生产媒体任务表回到 0 条。 |
+| 正式提示词审核 | 同项目的受保护候选 `dpl_FM1Zv6waQEyHRBC73sxtiYeskPzy` 经应用适配器调用正式 Creem，良性合成文本返回 `allow`，受限对照返回 `deny`，均为 HTTP 200。正式钱包列表及 RouterTeam `/config` 读取也返回 200。审核两次的费用共 0.0006 美元。 |
+| 正式客户和钱包 | 受保护候选 `dpl_E3yxfpcSG9hz3qeoxnNj8MDb9mP7` 使用媒体密钥先通过提示词审核，随后 `POST /v1/customers` 返回 403。Vercel 请求 ID 为 `hnd1::iad1::4hdq2-1796012269440-06cec788c7ae`。未创建客户、钱包或交易。 |
+| 既有结账密钥对照 | 受保护候选 `dpl_DiUMMk7ctAdJpCEbi3prypxBApzk` 以媒体密钥读取结账商品时返回 403，未走到同店比对的第二次读取及备用密钥写入。Vercel 请求 ID 为 `hnd1::iad1::wdl89-1796012894309-31d33e6aa3a2`。结果只证明媒体密钥无法读取该商品，结账密钥对客户和钱包的写权限仍待核对。 |
+| 清理与当前发布 | 上述三个诊断候选已按部署 ID 删除，回读均已不可用。正式站健康回执仍为 `d487e3343586307f10ef0ee5032d7ea61b4b03fa`，发布前回退部署保持可用。 |
+
+受控正式验收已加入限时账号门禁，覆盖能力、报价、创建及首帧上传，保留原任务查询和经签名的请求重放。该代码在工作树通过验证，尚未切换正式域名。两组共 83 项 Node 24 定向测试通过，类型、改动文件 ESLint 和差异检查通过。
+
+文生和图生真实验收仍待 Creem 核清正式客户及钱包所需权限。Creem 后台浏览器目前由用户持有。图生还需配置可用的首帧审核服务。RouterTeam 480p 一秒的估算费用为 0.54 美元。使用既有凭据只读复核，`/config` 返回 200 及余额字段，未提供其币种或验收上限。原图片任务返回 `cost=0.0475`，币种和倍率语义仍不明确，原视频任务查询返回 404。两项都无法证明旧试跑的最终结算，本轮未发起新的模型任务。具备依赖后，使用独立验收账号完成两种模式的审核拒绝零扣、通过后单次扣分和提交、关页后台成片、原 ID 恢复及明确失败冲正，再完成 Creem 提审。 [Creem 客户与积分钱包接入](https://docs.creem.io/merchant-of-record/account-reviews/gen-ai-technical-integration-guide)
