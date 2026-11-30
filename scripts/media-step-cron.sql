@@ -36,6 +36,9 @@ BEGIN
         AND (task.lease_expires_at IS NULL OR task.lease_expires_at <= now())
         AND task.credit_state = 'reserved'
         AND task.status IN ('reserved', 'submitting', 'waiting', 'storing', 'reconciling')
+        AND (task.status <> 'reconciling' OR task.reconcile_stage IS DISTINCT FROM 'submission'
+          OR task.error_code IS DISTINCT FROM 'provider_unknown' OR task.provider_task_id IS NOT NULL
+          OR task.result_locator IS NOT NULL)
         AND (task.creem_payment IS NULL OR task.creem_payment->>'mode' = config.creem_mode)
     );
   IF NOT FOUND THEN

@@ -17,6 +17,9 @@ export const mediaDatabase:MediaDatabase={
  }
 };
 export type StoredResult={key:string;mime:string;bytes:number;sha256:string};
+// 兼容仍有旧到期时间的行，避免无原 ID 的待核任务反复占用租约。
+const automaticallyRecoverable=sql`(status<>'reconciling' OR reconcile_stage IS DISTINCT FROM 'submission'
+ OR error_code IS DISTINCT FROM 'provider_unknown' OR provider_task_id IS NOT NULL OR result_locator IS NOT NULL)`;
 export function createMediaStore(database:MediaDatabase=mediaDatabase){
  const get=async(tx:MediaExecutor,id:string,lock=false)=> (await rows<TaskRecord>(tx,sql`SELECT *, (lease_expires_at>clock_timestamp()) AS lease_valid FROM media_tasks WHERE id=${id}::uuid ${lock?sql`FOR UPDATE`:sql``}`))[0]??null;
  const owns=(current:TaskRecord|null,t:TaskRecord)=>Boolean(current&&current.id===t.id&&t.lease_token&&current.lease_token===t.lease_token&&current.state_version===t.state_version&&(current as TaskRecord&{lease_valid?:boolean}).lease_valid===true);
@@ -83,14 +86,14 @@ export function createMediaStore(database:MediaDatabase=mediaDatabase){
   });
  },
  async claimDue(mode?:CreemTaskPayment['mode']){return workerTransaction(mode,async tx=>{
-  const [t]=await rows<TaskRecord>(tx,sql`UPDATE media_tasks SET lease_token=${randomUUID()},lease_expires_at=clock_timestamp()+(${150}*interval '1 second'),state_version=state_version+1 WHERE id IN (SELECT id FROM media_tasks WHERE next_action_at<=now() ${mode?sql`AND (creem_payment IS NULL OR creem_payment->>'mode'=${mode})`:sql``} AND credit_state='reserved' AND status IN ('reserved','submitting','waiting','storing','reconciling') AND (lease_expires_at IS NULL OR lease_expires_at<=now()) ORDER BY next_action_at,id FOR UPDATE SKIP LOCKED LIMIT 1) RETURNING *`);
+  const [t]=await rows<TaskRecord>(tx,sql`UPDATE media_tasks SET lease_token=${randomUUID()},lease_expires_at=clock_timestamp()+(${150}*interval '1 second'),state_version=state_version+1 WHERE id IN (SELECT id FROM media_tasks WHERE next_action_at<=now() ${mode?sql`AND (creem_payment IS NULL OR creem_payment->>'mode'=${mode})`:sql``} AND credit_state='reserved' AND status IN ('reserved','submitting','waiting','storing','reconciling') AND ${automaticallyRecoverable} AND (lease_expires_at IS NULL OR lease_expires_at<=now()) ORDER BY next_action_at,id FOR UPDATE SKIP LOCKED LIMIT 1) RETURNING *`);
   return t?recoveryGate(tx,t):null;
  })},
  async claim(id:string,leased?:TaskRecord,mode?:CreemTaskPayment['mode']){return workerTransaction(mode,async tx=>{
   let t:TaskRecord|null;
   if(leased){t=await get(tx,id,true);if(!owns(t,leased)||t?.creem_payment&&t.creem_payment.mode!==mode)return null}
   else {
-   const [acquired]=await rows<TaskRecord>(tx,sql`UPDATE media_tasks SET lease_token=${randomUUID()},lease_expires_at=clock_timestamp()+(${150}*interval '1 second'),state_version=state_version+1 WHERE id=${id}::uuid AND credit_state='reserved' AND status IN ('reserved','submitting','waiting','storing','reconciling') AND (lease_expires_at IS NULL OR lease_expires_at<=now()) RETURNING *`);t=acquired??null;
+   const [acquired]=await rows<TaskRecord>(tx,sql`UPDATE media_tasks SET lease_token=${randomUUID()},lease_expires_at=clock_timestamp()+(${150}*interval '1 second'),state_version=state_version+1 WHERE id=${id}::uuid AND credit_state='reserved' AND status IN ('reserved','submitting','waiting','storing','reconciling') AND ${automaticallyRecoverable} AND (lease_expires_at IS NULL OR lease_expires_at<=now()) RETURNING *`);t=acquired??null;
   }
   if(!t)return null;t=await recoveryGate(tx,t);if(!t)return null;
   if(t.status!=='reserved'||t.creem_payment)return {task:t,submit:false};
@@ -139,7 +142,9 @@ export function createMediaStore(database:MediaDatabase=mediaDatabase){
    }
    // 人工暂停只能被已核原提交成功结果转为存储；accepted不能重新开启自动查询。
    const paused=current.error_code==='media_manual_review_required'&&!patch.locator;
-   const [r]=await rows<TaskRecord>(tx,sql`UPDATE media_tasks SET status=${paused?'reconciling':patch.status},provider_task_id=coalesce(provider_task_id,${patch.taskId??null}),result_locator=coalesce(${patch.locator??null},result_locator),error_code=${paused?'media_manual_review_required':patch.error??null},reconcile_stage=${paused?'query':patch.stage??null},state_version=state_version+1,updated_at=now(),next_action_at=${paused?sql`null`:sql`now()+interval '60 seconds'`} WHERE id=${t.id} AND state_version=${current.state_version} AND credit_state='reserved' AND ${leaseWhere(t)} RETURNING *`);
+   const awaitingOriginalId=patch.status==='reconciling'&&patch.stage==='submission'&&patch.error==='provider_unknown'&&
+    !current.provider_task_id&&!patch.taskId&&!current.result_locator&&!patch.locator;
+   const [r]=await rows<TaskRecord>(tx,sql`UPDATE media_tasks SET status=${paused?'reconciling':patch.status},provider_task_id=coalesce(provider_task_id,${patch.taskId??null}),result_locator=coalesce(${patch.locator??null},result_locator),error_code=${paused?'media_manual_review_required':patch.error??null},reconcile_stage=${paused?'query':patch.stage??null},state_version=state_version+1,updated_at=now(),next_action_at=${paused||awaitingOriginalId?sql`null`:sql`now()+interval '60 seconds'`} WHERE id=${t.id} AND state_version=${current.state_version} AND credit_state='reserved' AND ${leaseWhere(t)} RETURNING *`);
    if(!r)return null;
    await audit(tx,r,patch.status);return r;
   }).catch(async error=>{
@@ -177,7 +182,7 @@ export function createMediaStore(database:MediaDatabase=mediaDatabase){
   await audit(tx,r,rejected?'creem_debit_rejected':'refunded');return r;
  })},
  async due(limit=20,mode?:CreemTaskPayment['mode']){if(!Number.isInteger(limit)||limit<1||limit>100)throw new MediaFault('invalid_scan_limit');return workerTransaction(mode,async tx=>{
-  const leased=await rows<TaskRecord>(tx,sql`UPDATE media_tasks SET lease_token=${randomUUID()},lease_expires_at=clock_timestamp()+(${150}*interval '1 second'),state_version=state_version+1 WHERE id IN (SELECT id FROM media_tasks WHERE next_action_at<=now() ${mode?sql`AND (creem_payment IS NULL OR creem_payment->>'mode'=${mode})`:sql``} AND credit_state='reserved' AND status IN ('reserved','submitting','waiting','storing','reconciling') AND (lease_expires_at IS NULL OR lease_expires_at<=now()) ORDER BY next_action_at,id FOR UPDATE SKIP LOCKED LIMIT ${limit}) RETURNING *`);
+  const leased=await rows<TaskRecord>(tx,sql`UPDATE media_tasks SET lease_token=${randomUUID()},lease_expires_at=clock_timestamp()+(${150}*interval '1 second'),state_version=state_version+1 WHERE id IN (SELECT id FROM media_tasks WHERE next_action_at<=now() ${mode?sql`AND (creem_payment IS NULL OR creem_payment->>'mode'=${mode})`:sql``} AND credit_state='reserved' AND status IN ('reserved','submitting','waiting','storing','reconciling') AND ${automaticallyRecoverable} AND (lease_expires_at IS NULL OR lease_expires_at<=now()) ORDER BY next_action_at,id FOR UPDATE SKIP LOCKED LIMIT ${limit}) RETURNING *`);
   const due:TaskRecord[]=[];for(const t of leased)if(await recoveryGate(tx,t))due.push(t);return due;
  })},
  audit

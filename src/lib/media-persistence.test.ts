@@ -455,6 +455,36 @@ sqlIt('超龄任务经签名仅查询原 ID，确认完成后可私有入库且�
  expect(audits.n).toBe(1);
 });
 
+sqlIt('提交回执不明且没有原 ID 时停止扫旧任务，签名绑定后恢复原 ID 查询', async () => {
+ const user=await seed();
+ const {task}=await create(user);
+ const submit=vi.fn<MediaProvider['submit']>().mockResolvedValue({kind:'unknown'});
+ const query=vi.fn<MediaProvider['query']>().mockResolvedValue({kind:'unknown'});
+ const processor=createMediaProcessor(store,{get:()=>({modes:['text_to_image'],submit,query})},storage);
+ await processor(task.id);
+ const unknown=(await store.get(task.id))!;
+ expect(unknown).toMatchObject({status:'reconciling',error_code:'provider_unknown',reconcile_stage:'submission',
+  provider_task_id:null,next_action_at:null,lease_token:null,credit_state:'reserved'});
+ // 旧版本留下的到期时间仍存在，用旧行形态验证升级兼容。
+ await database.execute(sql`UPDATE media_tasks SET next_action_at='1970-01-01' WHERE id=${task.id} RETURNING id`);
+ expect((await store.claimDue())?.id).not.toBe(task.id);
+ expect((await store.due(100)).some(candidate=>candidate.id===task.id)).toBe(false);
+ await processor(task.id);
+ expect(await store.get(task.id)).toMatchObject({state_version:unknown.state_version,lease_token:null});
+ expect(submit).toHaveBeenCalledOnce();
+ expect(query).not.toHaveBeenCalled();
+ const providerTaskId=`original-${task.id}`;
+ const ops=createMediaOperations(store,async(_credential,operationHash)=>({subject:'operator',roles:['media_reconcile'],operationHash,approvalSubjects:['a','b']}));
+ await ops.apply({taskId:task.id,operationId:randomUUID(),expectedVersion:unknown.state_version,action:'bind_original',
+  caseId:'resume-known-id',evidenceSha256:'a'.repeat(64),providerTaskId},null);
+ await processor(task.id);
+ expect(query).toHaveBeenCalledOnce();
+ expect(query.mock.calls[0][0]).toBe(providerTaskId);
+ expect(submit).toHaveBeenCalledOnce();
+ expect(await store.get(task.id)).toMatchObject({reconcile_stage:'query',provider_task_id:providerTaskId,credit_state:'reserved'});
+ expect((await store.get(task.id))?.next_action_at).not.toBeNull();
+});
+
 sqlIt('稳定提交起点25小时且updated_at刚刷新仍持久暂停，扫描与排队事件均零GET',async()=>{
  const u=await seed(),{task}=await create(u),c=(await store.claim(task.id))!.task;
  await store.transition(c,{status:'waiting',taskId:'aged-'+task.id});
