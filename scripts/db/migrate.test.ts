@@ -79,6 +79,17 @@ describe.skipIf(!url)("隔离 Postgres17 原生 Drizzle 迁移", () => {
     const [grants] = await db`SELECT has_table_privilege('anon', 'public.brow_preview_daily', 'SELECT') AS readable,
       has_table_privilege('anon', 'public.brow_preview_daily', 'INSERT') AS writable`;
     expect(grants).toEqual({ readable: false, writable: false });
+    await db`UPDATE brow_preview_daily SET total=2000 WHERE locale='en' AND source='photo'`;
+    expect(await local.execute(browPreviewIncrement("photo", "en"))).toHaveLength(0);
+    expect(await db`SELECT total::int FROM brow_preview_daily WHERE locale='en' AND source='photo'`).toEqual([{ total: 2000 }]);
+    const other = postgres(url!, { max: 1, prepare: false });
+    try {
+      await other.begin(async tx => {
+        await tx`SELECT pg_advisory_xact_lock(20261201, 5301)`;
+        expect(await local.execute(browPreviewIncrement("camera", "en"))).toHaveLength(0);
+      });
+    } finally { await other.end(); }
+
   });
   it("首次投递迁移只补历史待派发预付任务，SQL 回放及事务回滚保留原数据", async () => {
     const root = mkdtempSync(join(tmpdir(), "release-db-makeup-prefix-"));

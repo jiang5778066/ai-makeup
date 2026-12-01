@@ -30,8 +30,8 @@ export async function POST(request: Request) {
   // 每个进程只用一个预算桶，不记录 IP 或设备信息。
   if (!rateLimit("brow-preview-write", 120, 60_000).ok) return response(429);
   try {
-    await recordBrowPreview(source, locale);
-    return response(204);
+    const recorded = await recordBrowPreview(source, locale);
+    return response(recorded ? 204 : 429);
   } catch {
     console.warn("brow_preview_counter_write_failed");
     return response(503);

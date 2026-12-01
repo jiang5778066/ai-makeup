@@ -3,7 +3,7 @@ import { POST } from "./route";
 import { recordBrowPreview } from "@/lib/brow-preview-stats";
 import { rateLimit } from "@/lib/rate-limit";
 
-vi.mock("@/lib/brow-preview-stats", () => ({ recordBrowPreview: vi.fn() }));
+vi.mock("@/lib/brow-preview-stats", () => ({ recordBrowPreview: vi.fn().mockResolvedValue(true) }));
 vi.mock("@/lib/rate-limit", () => ({ rateLimit: vi.fn(() => ({ ok: true })) }));
 
 const origin = "https://www.framekoi.com";
@@ -32,5 +32,9 @@ describe("眉色预览仅写入匿名日计数", () => {
     vi.mocked(rateLimit).mockReturnValueOnce({ ok: false, remaining: 0, resetAt: 0 });
     expect((await POST(eventRequest('{"source":"camera","locale":"en"}'))).status).toBe(429);
     expect(recordBrowPreview).not.toHaveBeenCalled();
+  });
+  it("共享写入保护生效时返回限额状态", async () => {
+    vi.mocked(recordBrowPreview).mockResolvedValueOnce(false);
+    expect((await POST(eventRequest('{"source":"camera","locale":"en"}'))).status).toBe(429);
   });
 });
