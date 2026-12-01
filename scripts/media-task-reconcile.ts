@@ -2,9 +2,8 @@ import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { pathToFileURL } from 'node:url';
 import { MediaFault, mediaUuid } from '../src/lib/media-contracts';
-import { createMediaStore } from '../src/lib/media-persistence';
 import { createMediaSignatureVerifier, mediaOperationSigningPayload } from '../src/lib/media-operation-signatures';
-import { createMediaOperations, type MediaOperation } from '../src/lib/media-operations';
+import type { MediaOperation } from '../src/lib/media-operations';
 import { canonicalHash } from '../src/lib/media-quotes';
 
 export function parseMediaReconcileArgs(args: string[]) {
@@ -19,6 +18,9 @@ export function parseMediaReconcileArgs(args: string[]) {
 
 export async function mediaReconcileMain(args: string[]) {
   const options = parseMediaReconcileArgs(args);
+  const [{ createMediaStore }, { createMediaOperations }] = await Promise.all([
+    import('../src/lib/media-persistence'), import('../src/lib/media-operations'),
+  ]);
   if (options.dryRun) return createMediaOperations(createMediaStore()).dryRun(options.taskId);
   const verifier = createMediaSignatureVerifier(process.env.MEDIA_OPERATION_TRUSTED_SIGNERS);
   const [raw, approvals, evidence] = await Promise.all([
