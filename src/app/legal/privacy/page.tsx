@@ -9,7 +9,7 @@ export const metadata: Metadata = {
   robots: { index: true, follow: true }
 };
 
-const LAST_UPDATED = "2026-11-24";
+const LAST_UPDATED = "2026-12-01";
 
 export default function PrivacyPage() {
   return (
@@ -33,7 +33,7 @@ export default function PrivacyPage() {
         </li>
         <li>
           <strong>Usage data:</strong> credits ledger, generation history, and limited request
-          metadata used for security and reliability. We do not run behavioral analytics in Beta.
+          metadata used for security and reliability. We use site traffic statistics and keep daily counts of successful brow previews by page language and input type. The brow counter does not store account details, photos, camera frames, file names, or browser identifiers.
         </li>
         <li>
           <strong>Payment data:</strong> we never store full payment card numbers. Our payment

@@ -43,6 +43,13 @@
       "when": 1793836800005,
       "tag": "0005_creem_video_wallet",
       "breakpoints": false
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1793836800006,
+      "tag": "0006_brow_preview_daily",
+      "breakpoints": false
     }
   ]
 }

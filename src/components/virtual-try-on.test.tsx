@@ -192,3 +192,25 @@ describe("实时试妆（存储/模型/网络均为受控替身）", () => {
     expect(vi.mocked(fetch).mock.calls.filter(([url]) => url === "/api/makeup/generate")).toHaveLength(1);
   });
 });
+
+it("仅眉色预览按需加载、无需登录；真正绘制后每种来源只记一次", async () => {
+  const track = vi.fn();
+  const view = render(<VirtualTryOn locale="en" browPreview={{ samplePath: "/images/eyebrow/original.webp", onPreview: track }} />);
+  await flush();
+  expect(createModel).not.toHaveBeenCalled();
+  expect(readMakeupDraft).not.toHaveBeenCalled();
+  expect(screen.queryByRole("button", { name: /Create HD result/ })).not.toBeInTheDocument();
+  expect(screen.queryByRole("tab")).not.toBeInTheDocument();
+  expect(track).not.toHaveBeenCalled();
+  detect.mockReturnValue({ faceLandmarks: [Array.from({ length: 478 }, () => ({ x: 0.5, y: 0.5, z: 0 }))] });
+  for (let index = 0; index < 2; index++) {
+    await act(async () => { fireEvent.change(view.container.querySelector('input[type="file"]')!, { target: { files: [new File(["face"], "private.png", { type: "image/png" })] } }); });
+  }
+  expect(createModel).toHaveBeenCalledTimes(1);
+  expect(track.mock.calls).toEqual([["photo"]]);
+  vi.mocked(fetch).mockResolvedValueOnce(new Response(new Blob(["sample"], {type: "image/webp"})));
+  await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Try the sample" })); });
+  expect(track.mock.calls).toEqual([["photo"], ["sample"]]);
+  expect(vi.mocked(fetch).mock.calls).toEqual([["/images/eyebrow/original.webp"]]);
+  detect.mockReturnValue({faceLandmarks: [[{ x: 0.5, y: 0.5, z: 0 }]]});
+});

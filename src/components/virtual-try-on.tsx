@@ -11,8 +11,9 @@ import {
   Sparkles
 } from "lucide-react";
 import Link from "next/link";
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import type { Locale } from "@/lib/i18n";
+import type { BrowPreviewSource } from "@/lib/brow-preview";
 import {
   MAKEUP_PARTS,
   MAKEUP_PRESETS,
@@ -93,17 +94,26 @@ async function uploadBlob(blob: Blob, filename: string, signal: AbortSignal): Pr
 
 export function VirtualTryOn({
   locale,
-  focusedPart = "lipstick"
-}: Readonly<{ locale: Locale; focusedPart?: MakeupPart }>) {
-  const [activePart, setActivePart] = useState<MakeupPart>(focusedPart);
-  const [config, setConfig] = useState<MakeupConfig>(() => initialConfig(focusedPart));
+  focusedPart = "lipstick",
+  browPreview
+}: Readonly<{
+  locale: Locale;
+  focusedPart?: MakeupPart;
+  browPreview?: { samplePath: string; onPreview: (source: BrowPreviewSource) => void };
+}>) {
+  const previewOnly = Boolean(browPreview);
+  const initialPart = previewOnly ? "brows" : focusedPart;
+  const [activePart, setActivePart] = useState<MakeupPart>(initialPart);
+  const [config, setConfig] = useState<MakeupConfig>(() => initialConfig(initialPart));
   const [sourceMode, setSourceMode] = useState<SourceMode>("upload");
-  const [modelState, setModelState] = useState<"loading" | "ready" | "failed">("loading");
+  const [modelState, setModelState] = useState<"idle" | "loading" | "ready" | "failed">(previewOnly ? "idle" : "loading");
+  const previewSource = useRef<BrowPreviewSource>("photo");
+  const countedSources = useRef(new Set<BrowPreviewSource>());
   const [faceState, setFaceState] = useState<"empty" | "ready" | "none" | "multiple">("empty");
   const [error, setError] = useState<string | null>(null);
   const [consent, setConsent] = useState(false);
   const path = useSyncExternalStore(subscribeToLocation, currentToolPath, () => "");
-  const query = useGenerationStatus("virtual_try_on", path);
+  const query = useGenerationStatus("virtual_try_on", previewOnly ? "" : path);
   const [uploading, setUploading] = useState(false);
   const [uncertain, setUncertain] = useState(false);
   const [draftNotice, setDraftNotice] = useState<string | null>(null);
@@ -113,7 +123,7 @@ export function VirtualTryOn({
   const [downloadError, setDownloadError] = useState<string | null>(null);
   const [downloading, setDownloading] = useState(false);
   const result = query.phase === "done" ? query.result : null;
-  const isBusy = uploading || query.phase === "loading" || query.phase === "querying";
+  const isBusy = !previewOnly && (uploading || query.phase === "loading" || query.phase === "querying");
   const hasPending = query.phase === "paused" || query.phase === "auth";
 
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -142,6 +152,7 @@ export function VirtualTryOn({
   async function getLandmarker() {
     if (landmarkerRef.current) return landmarkerRef.current;
     if (!landmarkerPromiseRef.current) {
+      setModelState("loading");
       landmarkerPromiseRef.current = import("@mediapipe/tasks-vision")
         .then(async ({ FaceLandmarker, FilesetResolver }) => {
           const vision = await FilesetResolver.forVisionTasks("/mediapipe/wasm");
@@ -199,7 +210,19 @@ export function VirtualTryOn({
     }
   }
 
-  function drawStill() {
+  const drawOverlay = useCallback((context: CanvasRenderingContext2D, canvas: HTMLCanvasElement) => {
+    const landmarks = landmarksRef.current;
+    if (!landmarks) return;
+    const current = configRef.current;
+    if (browPreview && (!current.brows?.enabled || current.brows.intensity <= 0 || landmarks.length < 468)) return;
+    renderMakeup(context, landmarks, current, canvas.width, canvas.height);
+    const source = previewSource.current;
+    if (!browPreview || countedSources.current.has(source)) return;
+    countedSources.current.add(source);
+    try { browPreview.onPreview(source); } catch { /* 统计失败不影响本机预览。 */ }
+  }, [browPreview]);
+
+  const drawStill = useCallback(() => {
     const canvas = canvasRef.current;
     const image = imageRef.current;
     if (!canvas || !image) return;
@@ -207,17 +230,20 @@ export function VirtualTryOn({
     if (!context) return;
     context.clearRect(0, 0, canvas.width, canvas.height);
     context.drawImage(image, 0, 0, canvas.width, canvas.height);
-    if (landmarksRef.current) {
-      renderMakeup(context, landmarksRef.current, configRef.current, canvas.width, canvas.height);
-    }
-  }
+    drawOverlay(context, canvas);
+  }, [drawOverlay]);
 
-  async function loadPhoto(file: File): Promise<boolean> {
+  async function loadPhoto(file: File, source: "photo" | "sample" = "photo"): Promise<boolean> {
     if (!validDraftPhoto(file)) { setError(translated(locale, "Use a JPG, PNG or WebP photo up to 12MB.", "请使用不超过 12MB 的 JPG、PNG 或 WebP 照片。")); return false; }
     const revision = ++photoRevisionRef.current;
     pendingImageRef.current?.cancel();
     setPhotoLoading(true); setFaceState("empty");
     stopCamera(); setSourceMode("upload"); setError(null); sourceFileRef.current = file;
+    if (previewOnly) {
+      previewSource.current = source;
+      imageRef.current = null;
+      landmarksRef.current = null;
+    }
     const objectUrl = URL.createObjectURL(file);
     const image = new Image();
     return new Promise<boolean>((resolve) => {
@@ -261,6 +287,27 @@ export function VirtualTryOn({
     });
   }
 
+  async function loadSample() {
+    if (!browPreview) return;
+    const revision = ++photoRevisionRef.current;
+    pendingImageRef.current?.cancel();
+    setPhotoLoading(false);
+    stopCamera();
+    setSourceMode("upload");
+    setError(null);
+    try {
+      const response = await fetch(browPreview.samplePath);
+      if (!response.ok) throw new Error("brow_sample_unavailable");
+      const blob = await response.blob();
+      if (!aliveRef.current || photoRevisionRef.current !== revision) return;
+      await loadPhoto(new File([blob], "brow-preview.webp", { type: "image/webp" }), "sample");
+    } catch {
+      if (aliveRef.current && photoRevisionRef.current === revision) {
+        setError(translated(locale, "The sample could not load. Try again or choose a photo.", "样图没能加载，请重试或选一张自己的照片。"));
+      }
+    }
+  }
+
   function stopCamera() {
     if (animationRef.current) cancelAnimationFrame(animationRef.current);
     animationRef.current = null;
@@ -269,10 +316,20 @@ export function VirtualTryOn({
     if (videoRef.current) videoRef.current.srcObject = null;
   }
 
+  function closePreviewCamera() {
+    photoRevisionRef.current++;
+    stopCamera();
+    landmarksRef.current = null;
+    setSourceMode("upload");
+    setFaceState("empty");
+    const canvas = canvasRef.current;
+    canvas?.getContext("2d")?.clearRect(0, 0, canvas.width, canvas.height);
+  }
+
   async function startCamera() {
     setError(null);
     if (isBusy) return;
-    photoRevisionRef.current++;
+    const revision = ++photoRevisionRef.current;
     pendingImageRef.current?.cancel();
     setPhotoLoading(false); setRestoreFailed(false); setDraftNotice(null);
     if (!navigator.mediaDevices?.getUserMedia) {
@@ -285,16 +342,24 @@ export function VirtualTryOn({
         video: { facingMode: "user", width: { ideal: 1280 }, height: { ideal: 720 } },
         audio: false
       });
-      if (!aliveRef.current) { stream.getTracks().forEach((track) => track.stop()); return; }
+      if (!aliveRef.current || (previewOnly && photoRevisionRef.current !== revision)) { stream.getTracks().forEach((track) => track.stop()); return; }
       streamRef.current = stream;
       setSourceMode("camera");
       sourceFileRef.current = null;
       imageRef.current = null;
+      if (previewOnly) {
+        previewSource.current = "camera";
+        landmarksRef.current = null;
+        lastDetectionRef.current = -Infinity;
+        setFaceState("empty");
+      }
       const video = videoRef.current;
       if (!video) return;
       video.srcObject = stream;
       await video.play();
+      if (previewOnly && (!aliveRef.current || photoRevisionRef.current !== revision)) return;
       await setRunningMode("VIDEO");
+      if (previewOnly && (!aliveRef.current || photoRevisionRef.current !== revision)) return;
       const canvas = canvasRef.current;
       if (!canvas) return;
       canvas.width = video.videoWidth || 1280;
@@ -321,13 +386,12 @@ export function VirtualTryOn({
           );
           setDetectedFaces(mirrored);
         }
-        if (landmarksRef.current) {
-          renderMakeup(context, landmarksRef.current, configRef.current, canvas.width, canvas.height);
-        }
+        drawOverlay(context, canvas);
         animationRef.current = requestAnimationFrame(renderFrame);
       };
       renderFrame();
     } catch {
+      if (previewOnly && (!aliveRef.current || photoRevisionRef.current !== revision)) return;
       stopCamera();
       setSourceMode("upload");
       setError(translated(locale, "Camera permission was denied. Upload a photo instead.", "摄像头权限未开启，请改为上传照片。"));
@@ -440,17 +504,17 @@ export function VirtualTryOn({
 
   useEffect(() => {
     aliveRef.current = true;
-    void getLandmarker().catch(() => { /* 状态区展示模型加载失败，保留草稿供重试。 */ });
+    if (!previewOnly) void getLandmarker().catch(() => { /* 状态区展示模型加载失败，保留草稿供重试。 */ });
     return () => {
       aliveRef.current = false; cancelPhotoLoad(); stopCamera();
       submitControllerRef.current?.abort();
       if (landmarkerRef.current) { landmarkerRef.current.close(); landmarkerRef.current = null; landmarkerPromiseRef.current = null; }
     };
     // 模型由当前组件的 ref 管理，只在挂载和卸载时初始化与释放。
-  }, []);
+  }, [previewOnly]);
 
   useEffect(() => {
-    if (!path) return;
+    if (!path || previewOnly) return;
     let cancelled = false;
     cancelPhotoLoad();
     let revision = photoRevisionRef.current;
@@ -478,30 +542,32 @@ export function VirtualTryOn({
     return () => { if (isCurrent()) cancelPhotoLoad(); cancelled = true; };
     // 恢复只由路径和用户重试触发，不随局部妆效变化重新执行。
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [path, restoreAttempt, locale]);
+  }, [path, restoreAttempt, locale, previewOnly]);
 
   useEffect(() => {
     if (sourceMode === "upload") drawStill();
     // 绘制读取最新 ref，只有视觉设置或照片来源变化时重绘。
-  }, [config, sourceMode]);
+  }, [config, drawStill, sourceMode]);
 
   const faceMessage = useMemo(() => {
     if (faceState === "ready") return translated(locale, "One face detected — ready to try on.", "已识别单人正脸，可以开始试妆。" );
     if (faceState === "multiple") return translated(locale, "Use a photo with one person only.", "请使用只有一人的照片。" );
     if (faceState === "none") return translated(locale, "No clear front-facing face detected.", "未识别到清晰正脸。" );
+    if (previewOnly) return translated(locale, "Your photo stays on this device.", "照片只在这台设备上处理。");
     return translated(locale, "Your preview stays on this device until HD export.", "高清生成前，预览仅在本机处理。" );
-  }, [faceState, locale]);
+  }, [faceState, locale, previewOnly]);
 
   return (
-    <section className="tryon-studio" id="try" aria-label={translated(locale, "Virtual makeup studio", "实时虚拟试妆台")}>
+    <section className="tryon-studio" id="try" aria-label={previewOnly ? translated(locale, "Brow color preview", "眉色预览") : translated(locale, "Virtual makeup studio", "实时虚拟试妆台")}>
       <div className="tryon-mirror">
         <div className="tryon-source-switch" aria-label={translated(locale, "Choose photo source", "选择照片来源")}>
           <button className={sourceMode === "upload" ? "source-button active" : "source-button"} type="button" disabled={isBusy} onClick={() => fileInputRef.current?.click()}>
-            <ImagePlus size={17} aria-hidden="true" /> {translated(locale, "Upload photo", "上传照片")}
+            <ImagePlus size={17} aria-hidden="true" /> {previewOnly ? translated(locale, "Choose a photo", "选择照片") : translated(locale, "Upload photo", "上传照片")}
           </button>
-          <button className={sourceMode === "camera" ? "source-button active" : "source-button"} type="button" disabled={isBusy} onClick={() => void startCamera()}>
-            <Camera size={17} aria-hidden="true" /> {translated(locale, "Live camera", "实时摄像头")}
+          <button className={sourceMode === "camera" ? "source-button active" : "source-button"} type="button" disabled={isBusy} onClick={() => { if (previewOnly && sourceMode === "camera") closePreviewCamera(); else void startCamera(); }}>
+            <Camera size={17} aria-hidden="true" /> {previewOnly && sourceMode === "camera" ? translated(locale, "Stop camera", "关闭摄像头") : translated(locale, "Live camera", "实时摄像头")}
           </button>
+          {browPreview && <button className="source-button" type="button" onClick={() => void loadSample()}>{translated(locale, "Try the sample", "试用样图")}</button>}
           <input
             ref={fileInputRef}
             type="file"
@@ -509,6 +575,7 @@ export function VirtualTryOn({
             hidden
             onChange={(event) => {
               const file = event.target.files?.[0];
+              if (previewOnly) event.currentTarget.value = "";
               if (file && !isBusy) { setRestoreFailed(false); setDraftNotice(null); void loadPhoto(file); }
             }}
           />
@@ -517,12 +584,12 @@ export function VirtualTryOn({
         <div className="tryon-canvas-wrap">
           <video ref={videoRef} muted playsInline hidden />
           <canvas ref={canvasRef} className="tryon-canvas" width={960} height={720} />
-          {faceState === "empty" ? (
+          {faceState === "empty" && (!previewOnly || sourceMode !== "camera") ? (
             <button className="mirror-empty" type="button" disabled={isBusy} onClick={() => fileInputRef.current?.click()}>
               <span className="mirror-number">01</span>
               <ImagePlus size={36} aria-hidden="true" />
-              <strong>{translated(locale, "Place a clear selfie at the counter", "放入一张清晰正脸自拍")}</strong>
-              <span>{translated(locale, "Upload JPG, PNG or WebP — or open the camera", "上传 JPG、PNG、WebP，或打开摄像头")}</span>
+              <strong>{previewOnly ? translated(locale, "Choose a clear photo of your face", "选一张清晰的正脸照") : translated(locale, "Place a clear selfie at the counter", "放入一张清晰正脸自拍")}</strong>
+              <span>{previewOnly ? translated(locale, "JPG, PNG or WebP", "支持 JPG、PNG 和 WebP") : translated(locale, "Upload JPG, PNG or WebP — or open the camera", "上传 JPG、PNG、WebP，或打开摄像头")}</span>
             </button>
           ) : null}
         </div>
@@ -534,13 +601,13 @@ export function VirtualTryOn({
 
       <div className="tryon-counter">
         <div className="counter-heading">
-          <span>02 / {translated(locale, "Build the look", "搭配妆效")}</span>
-          <button type="button" className="text-button" onClick={() => setConfig(initialConfig(focusedPart))}>
+          <span>02 / {previewOnly ? translated(locale, "Choose a brow color", "选择眉色") : translated(locale, "Build the look", "搭配妆效")}</span>
+          <button type="button" className="text-button" onClick={() => setConfig(initialConfig(initialPart))}>
             <RotateCcw size={15} aria-hidden="true" /> {translated(locale, "Reset all", "全部重置")}
           </button>
         </div>
 
-        <div className="part-tabs" role="tablist" aria-label={translated(locale, "Makeup parts", "妆容部位")}>
+        {!previewOnly && <div className="part-tabs" role="tablist" aria-label={translated(locale, "Makeup parts", "妆容部位")}>
           {MAKEUP_PARTS.map((part) => (
             <button
               key={part}
@@ -555,13 +622,13 @@ export function VirtualTryOn({
               {config[part]?.enabled ? <Check size={13} aria-hidden="true" /> : null}
             </button>
           ))}
-        </div>
+        </div>}
 
         <div className="shade-tray">
           <div className="shade-title">
             <div>
               <span>{PART_NAMES[activePart][locale]}</span>
-              <strong>{translated(locale, "Choose a finish", "选择效果")}</strong>
+              <strong>{previewOnly ? translated(locale, "Color", "颜色") : translated(locale, "Choose a finish", "选择效果")}</strong>
             </div>
             <label className="effect-toggle">
               <input type="checkbox" checked={activeLayer.enabled} onChange={(event) => updateLayer({ enabled: event.target.checked })} />
@@ -569,18 +636,22 @@ export function VirtualTryOn({
             </label>
           </div>
           <div className="swatch-row">
-            {MAKEUP_PRESETS[activePart].map((preset) => (
+            {MAKEUP_PRESETS[activePart].map((preset, index) => {
+              const name = previewOnly
+                ? (isChinese ? ["柔棕", "深棕", "棕黑", "暖棕"] : ["Soft brown", "Deep brown", "Brown-black", "Warm brown"])[index]
+                : preset.name[locale];
+              return (
               <button
                 key={preset.id}
                 type="button"
                 className={activeLayer.presetId === preset.id ? "swatch active" : "swatch"}
-                aria-label={preset.name[locale]}
+                aria-label={name} aria-pressed={previewOnly ? activeLayer.presetId === preset.id : undefined}
                 onClick={() => updateLayer({ enabled: true, presetId: preset.id, color: preset.color })}
               >
                 <span style={{ background: preset.color }} />
-                <small>{preset.name[locale]}</small>
+                <small>{name}</small>
               </button>
-            ))}
+            ); })}
           </div>
           <label className="intensity-control">
             <span>{translated(locale, "Intensity", "妆效强度")} <strong>{activeLayer.intensity}%</strong></span>
@@ -588,6 +659,8 @@ export function VirtualTryOn({
           </label>
         </div>
 
+        {previewOnly && error && <p className="tool-error" role="alert">{error}</p>}
+        {!previewOnly && <>
         <label className="privacy-consent">
           <input type="checkbox" checked={consent} onChange={(event) => setConsent(event.target.checked)} />
           <span>{translated(locale, "I am 18+ and agree to upload this frame only when creating the HD result.", "我已年满 18 岁，并同意仅在生成高清结果时上传当前画面。")}</span>
@@ -633,6 +706,7 @@ export function VirtualTryOn({
             </button>
           </div>
         ) : null}
+        </>}
       </div>
     </section>
   );

@@ -1,2 +1,2 @@
 import { defineConfig } from "vitest/config";
-export default defineConfig({ test: { environment: "node", fileParallelism: false, include: ["scripts/release/**/*.test.ts", "scripts/db/**/*.test.ts"] } });
+export default defineConfig({ resolve: { alias: { "@": new URL("../../src", import.meta.url).pathname } }, test: { environment: "node", fileParallelism: false, include: ["scripts/release/**/*.test.ts", "scripts/db/**/*.test.ts"] } });

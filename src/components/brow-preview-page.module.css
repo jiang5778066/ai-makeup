@@ -1,0 +1,14 @@
+.page { display: grid; gap: clamp(1.5rem, 4vw, 3rem); padding-block: clamp(2rem, 6vw, 5rem); }
+.intro { display: grid; gap: 1rem; justify-items: start; max-width: 47rem; }
+.intro h1 { margin: 0; font-size: clamp(2rem, 4.5vw, 3.75rem); line-height: 1.12; }
+.intro p, .help p { margin: 0; line-height: 1.6; }
+.examples { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: clamp(.375rem, 2vw, 1rem); max-width: 42rem; }
+.examples figure { margin: 0; min-width: 0; }
+.examples img { display: block; height: auto; width: 100%; border-radius: .65rem; }
+.examples figcaption { margin-top: .4rem; font-size: .875rem; }
+.caption { margin: .6rem 0 0; font-size: .875rem; }
+.help { max-width: 42rem; }
+.help h2 { margin: 0 0 .5rem; }
+.help details { margin-top: .875rem; }
+.help summary { cursor: pointer; font-weight: 600; }
+.help details p { margin-top: .35rem; }

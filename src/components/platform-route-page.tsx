@@ -27,8 +27,14 @@ import { imageEditPath } from "@/lib/platform-image-edit-data";
 import { PlatformImageEditPage, imageEditMetadata } from "@/components/platform-image-edit-page";
 import { isVideoGuidePath, videoGuideMetadata } from "@/lib/platform-video-guides";
 import { PlatformVideoGuide } from "./platform-video-guide";
+import { browPreviewCopy, browPreviewPath } from "@/lib/brow-preview";
+import { BrowPreviewPage } from "./brow-preview-page";
 
 export function platformRouteMetadata(path: string, locale: Locale, searchParams: PlatformSearchParams = {}) {
+  if (path === browPreviewPath) {
+    const copy = browPreviewCopy(locale);
+    return metadataForPage({ ...getLandingPage("ai-eyebrow", locale), seoTitle: copy.title, seoDescription: copy.description, keywords: [] }, locale, path);
+  }
   if (imageEditPath(path)) return imageEditMetadata(path, locale);
   if (isVideoModeToolPath(path)) return videoModeToolMetadata(path, locale);
   if (isVideoGuidePath(path)) return videoGuideMetadata(path, locale);
@@ -86,6 +92,12 @@ export function PlatformRoutePage({ path, locale, searchParams = {} }: { path: s
   if (route?.kind === "directory") return <PlatformDirectoryPage path={route.path} locale={locale}/>;
   if (route?.kind === "scaffold") return <PlatformScaffoldPage locale={locale} currentPath={path} entry={route.entry} initialQuery={platformSearchQuery(searchParams).toString()}/>;
   if (route?.kind === "landing") return <><PlatformLandingPage locale={locale} currentPath={path}/><script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(platformHomepageSchemas(locale)) }}/></>;
+  if (path === browPreviewPath) {
+    const copy = browPreviewCopy(locale);
+    const url = platformRouteMetadata(path, locale).alternates?.canonical;
+    const schema = { "@context": "https://schema.org", "@type": "WebApplication", name: copy.title, description: copy.description, url };
+    return <><BrowPreviewPage locale={locale} path={path}/><script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(schema) }}/></>;
+  }
   const slug = slugFromPath(path);
   if (!slug) notFound();
   const page = getLandingPage(slug, locale);

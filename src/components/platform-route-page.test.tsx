@@ -1,7 +1,8 @@
+import { siteUrl } from "@/lib/brand";
 import { render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { PlatformRoutePage, platformRouteMetadata } from "./platform-route-page";
-vi.mock("next/navigation", () => ({ notFound: () => { throw new Error("NEXT_NOT_FOUND"); } }));
+vi.mock("next/navigation", () => ({ usePathname: () => "/ai-eyebrow", useSearchParams: () => null, notFound: () => { throw new Error("NEXT_NOT_FOUND"); } }));
 vi.mock("./platform-landing-page", () => ({ PlatformLandingPage: () => <h1>平台宣传页</h1> }));
 vi.mock("./platform-workspace-page", () => ({ PlatformWorkspacePage: () => <h1>创作工作台</h1> }));
 vi.mock("./platform-generator-page", () => ({ PlatformGeneratorPage: ({ path, initialQuery }: {path:string;initialQuery:string}) => <h1>{path}:生成器:{initialQuery}</h1> }));
@@ -106,4 +107,18 @@ it.each([
       languages: { en: path, "zh-CN": `/zh-CN${path}`, "x-default": path },
     },
   });
+});
+
+it.each([
+  ["en", "See how different brow colors look on you", "Eyebrow Filter: Try Brow Colors Online", "/ai-eyebrow"],
+  ["zh-CN", "换个眉色，看看上脸效果", "在线试眉色｜用自己的照片预览", "/zh-CN/ai-eyebrow"]
+] as const)("%s 试眉只承诺本地试色且保留各自规范地址", (locale, heading, title, canonical) => {
+  const view = render(<PlatformRoutePage path="/ai-eyebrow" locale={locale}/>);
+  expect(screen.getByRole("heading", { level: 1, name: heading })).toBeVisible();
+  expect(screen.queryByText(/free signup results|注册免费生成|Create HD result|生成高清结果/)).not.toBeInTheDocument();
+  const metadata = platformRouteMetadata("/ai-eyebrow", locale);
+  expect(metadata.title).toBe(title);
+  expect(metadata.alternates?.canonical).toBe(`${siteUrl}${canonical}`);
+  expect(metadata.alternates?.languages).toMatchObject({ en: `${siteUrl}/ai-eyebrow`, "zh-CN": `${siteUrl}/zh-CN/ai-eyebrow` });
+  expect(view.container.querySelector('script[type="application/ld+json"]')?.textContent).not.toMatch(/HowTo|Generate and download/);
 });

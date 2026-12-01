@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { afterAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 import postgres from "postgres";
 import { migrationOnClient } from "./migration";
 import { mkdtempSync, mkdirSync, readFileSync, writeFileSync, rmSync } from "node:fs";
@@ -12,6 +12,10 @@ import { createMediaProcessor } from "../../src/lib/media-processor";
 import type { MediaDatabase, MediaRequest } from "../../src/lib/media-contracts";
 import { unavailableMediaStorage } from "../../src/lib/media-storage";
 import compatibility from "./compatibility.json";
+import { browPreviewIncrement } from "../../src/lib/brow-preview-stats";
+
+// 迁移测试显式传入隔离库；任何误用应用连接都应立即失败。
+vi.mock("../../src/db/client", () => ({ db: new Proxy({}, { get() { throw new Error("迁移测试禁止使用应用数据库连接"); } }) }));
 const url = process.env.TEST_DATABASE_URL;
 if (url) {
   const fixture = new URL(url);
@@ -36,14 +40,14 @@ describe.skipIf(!url)("隔离 Postgres17 原生 Drizzle 迁移", () => {
     await db`insert into auth.users(id) values ('11111111-1111-4111-8111-111111111111') on conflict do nothing`;
     await db`insert into public.projects(user_id,name) values ('11111111-1111-4111-8111-111111111111', '保留数据')`;
     const second = await migrateDatabase(url!);
-    expect(first.applied).toHaveLength(6); expect(second.applied).toHaveLength(6); expect(second.pending).toEqual([]);
+    expect(first.applied).toHaveLength(7); expect(second.applied).toHaveLength(7); expect(second.pending).toEqual([]);
     expect((await db`select name from public.projects`)[0].name).toBe("保留数据");
     expect(await db`select oid from pg_class where oid='auth.users'::regclass`).toEqual(before);
-    expect((await db`select count(*) from drizzle.__drizzle_migrations`)[0].count).toBe("6");
-    expect((await db`select count(*) from pg_constraint where connamespace='public'::regnamespace and contype='c'`)[0].count).toBe("30");
-    expect((await db`select count(*) from pg_class where relnamespace='public'::regnamespace and relkind='r' and relrowsecurity`)[0].count).toBe("16");
+    expect((await db`select count(*) from drizzle.__drizzle_migrations`)[0].count).toBe("7");
+    expect((await db`select count(*) from pg_constraint where connamespace='public'::regnamespace and contype='c'`)[0].count).toBe("32");
+    expect((await db`select count(*) from pg_class where relnamespace='public'::regnamespace and relkind='r' and relrowsecurity`)[0].count).toBe("17");
   });
-  it.each([1, 2, 3, 4, 5])("原生历史前缀%d逐步升级保留已有行与托管表", async prefix => {
+  it.each([1, 2, 3, 4, 5, 6])("原生历史前缀%d逐步升级保留已有行与托管表", async prefix => {
     const root = mkdtempSync(join(tmpdir(), "release-db-prefix-"));
     try {
       mkdirSync(join(root, "meta"));
@@ -56,12 +60,25 @@ describe.skipIf(!url)("隔离 Postgres17 原生 Drizzle 迁移", () => {
       await db`insert into public.projects(user_id,name) values ('22222222-2222-4222-8222-222222222222', '前缀已有数据')`;
       const managed = await db`select oid from pg_class where oid='auth.users'::regclass`;
       const before = await databaseStatus(url!);
-      expect(before.applied).toHaveLength(prefix); expect(before.pending).toHaveLength(6-prefix);
-      expect((await migrateDatabase(url!)).applied).toHaveLength(6);
+      expect(before.applied).toHaveLength(prefix); expect(before.pending).toHaveLength(7-prefix);
+      expect((await migrateDatabase(url!)).applied).toHaveLength(7);
       expect((await db`select name from public.projects`)[0].name).toBe("前缀已有数据");
       expect(await db`select oid from pg_class where oid='auth.users'::regclass`).toEqual(managed);
       expect((await migrateDatabase(url!)).pending).toEqual([]);
     } finally { rmSync(root, { recursive: true, force: true }); }
+  });
+  it("试眉计数按日、语言和来源聚合，匿名角色不可读写", async () => {
+    await db`DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'anon') THEN CREATE ROLE anon NOLOGIN; END IF; END $$`;
+    await migrateDatabase(url!);
+    const local = drizzle(db);
+    await local.execute(browPreviewIncrement("photo", "en"));
+    await Promise.all([local.execute(browPreviewIncrement("photo", "en")), local.execute(browPreviewIncrement("sample", "zh-CN"))]);
+    expect(await db`SELECT locale, source, total::int FROM brow_preview_daily ORDER BY locale, source`).toEqual([
+      { locale: "en", source: "photo", total: 2 }, { locale: "zh-CN", source: "sample", total: 1 }
+    ]);
+    const [grants] = await db`SELECT has_table_privilege('anon', 'public.brow_preview_daily', 'SELECT') AS readable,
+      has_table_privilege('anon', 'public.brow_preview_daily', 'INSERT') AS writable`;
+    expect(grants).toEqual({ readable: false, writable: false });
   });
   it("首次投递迁移只补历史待派发预付任务，SQL 回放及事务回滚保留原数据", async () => {
     const root = mkdtempSync(join(tmpdir(), "release-db-makeup-prefix-"));
@@ -97,16 +114,16 @@ describe.skipIf(!url)("隔离 Postgres17 原生 Drizzle 迁移", () => {
           .toEqual([{ upload_key: "fixture-queued" }]);
         await tx`SELECT 1/0`;
       })).rejects.toMatchObject({ code: "22012" });
-      expect((await databaseStatus(url!)).pending).toEqual([tag, "0005_creem_video_wallet"]);
+      expect((await databaseStatus(url!)).pending).toEqual([tag, "0005_creem_video_wallet", "0006_brow_preview_daily"]);
       expect((await db`SELECT count(*)::int AS count FROM generations`)[0].count).toBe(4);
 
-      expect((await migrateDatabase(url!)).applied.slice(-2)).toEqual([tag, "0005_creem_video_wallet"]);
-      const due = await db`SELECT id, upload_key, dispatch_due_at FROM generations WHERE dispatch_due_at IS NOT NULL`;
+      expect((await migrateDatabase(url!)).applied.slice(-3)).toEqual([tag, "0005_creem_video_wallet", "0006_brow_preview_daily"]);
+      const due = await db`SELECT id, upload_key, dispatch_due_at::text FROM generations WHERE dispatch_due_at IS NOT NULL`;
       expect(due).toEqual([{
-        id: rows[0].id, upload_key: "fixture-queued", dispatch_due_at: expect.any(Date)
+        id: rows[0].id, upload_key: "fixture-queued", dispatch_due_at: expect.any(String)
       }]);
       await db.unsafe(migration);
-      expect(await db`SELECT id,upload_key,dispatch_due_at FROM generations WHERE dispatch_due_at IS NOT NULL`).toEqual(due);
+      expect(await db`SELECT id,upload_key,dispatch_due_at::text FROM generations WHERE dispatch_due_at IS NOT NULL`).toEqual(due);
       expect(await db`SELECT sum(delta)::int AS net FROM credits_ledger`).toEqual([{ net: -3 }]);
       expect(await db`SELECT count(*)::int AS count FROM credit_consumptions WHERE grant_id=${lot}`).toEqual([{ count: 3 }]);
       expect(await db`SELECT balance FROM credit_balances WHERE user_id=${owner}`).toEqual([{ balance: 0 }]);
@@ -224,7 +241,7 @@ describe.skipIf(!url)("隔离 Postgres17 原生 Drizzle 迁移", () => {
   ])("合法历史但结构漂移阻塞：%s", async sql => {
     await migrateDatabase(url!); await db.unsafe(sql);
     await expect(databaseStatus(url!)).rejects.toThrow("结构");
-    expect((await db`select count(*) from drizzle.__drizzle_migrations`)[0].count).toBe("6");
+    expect((await db`select count(*) from drizzle.__drizzle_migrations`)[0].count).toBe("7");
   });
   it("并发迁移锁阻止第二个执行者", async () => {
     await db`select pg_advisory_lock(784520261105)`;
@@ -255,7 +272,7 @@ describe.skipIf(!url)("隔离 Postgres17 原生 Drizzle 迁移", () => {
       await rejected;
       expect((await db`select to_regclass('public.projects') as name`)[0].name).toBeNull();
       expect((await db`select to_regclass('drizzle.__drizzle_migrations') as name`)[0].name).toBeNull();
-      expect((await migrateDatabase(url!)).applied).toHaveLength(6);
+      expect((await migrateDatabase(url!)).applied).toHaveLength(7);
     } finally { await client.end({ timeout: 1 }); rmSync(root, { recursive: true, force: true }); }
   });
   it("缺少托管依赖不创建 auth.users", async () => {
