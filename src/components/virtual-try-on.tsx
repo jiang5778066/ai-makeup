@@ -249,7 +249,7 @@ export function VirtualTryOn({
     return new Promise<boolean>((resolve) => {
       let settled = false;
       const isCurrent = () => !settled && aliveRef.current && photoRevisionRef.current === revision;
-      const timeout = setTimeout(() => { if (isCurrent()) setError(translated(locale, "Photo loading timed out. Please try again.", "照片加载超时，请重试。")); finish(false); }, 10000);
+      let timeout = setTimeout(() => { if (isCurrent()) setError(translated(locale, "Photo loading timed out. Please try again.", "照片加载超时，请重试。")); finish(false); }, 10_000);
       const finish = (loaded: boolean) => {
         if (settled) return;
         settled = true;
@@ -262,6 +262,14 @@ export function VirtualTryOn({
       pendingImageRef.current = { image, url: objectUrl, cancel: () => finish(false) };
       image.onload = async () => {
         if (!isCurrent()) { finish(false); return; }
+        if (previewOnly) {
+          // 照片已解码；首次下载和初始化人脸模型单独计时。
+          clearTimeout(timeout);
+          timeout = setTimeout(() => {
+            if (isCurrent()) setError(translated(locale, "The face model took too long to load. Try again.", "人脸模型加载较慢，请重试。"));
+            finish(false);
+          }, 45_000);
+        }
         try {
           const maxDimension = 2048;
           const scale = Math.min(1, maxDimension / Math.max(image.naturalWidth, image.naturalHeight));

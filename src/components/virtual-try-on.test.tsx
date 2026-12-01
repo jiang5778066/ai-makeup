@@ -46,6 +46,37 @@ beforeEach(() => {
   }));
 });
 afterEach(() => { cleanup(); vi.useRealTimers(); vi.restoreAllMocks(); vi.unstubAllGlobals(); window.history.replaceState({}, "", "/"); });
+describe("试眉照片与人脸模型分别计时", () => {
+  it.each([false, true])("模型加载较慢时不误报照片超时（模型超时：%s）", async (expires) => {
+    const track = vi.fn();
+    let completeModel!: () => void;
+    createModel.mockImplementation(() => new Promise((resolve) => {
+      completeModel = () => resolve({
+        close: vi.fn(),
+        detect: () => ({ faceLandmarks: [Array.from({ length: 478 }, () => ({ x: 0.5, y: 0.5, z: 0 }))] })
+      });
+    }));
+    vi.mocked(fetch).mockResolvedValueOnce(new Response(new Blob(["sample"], { type: "image/webp" })));
+    render(<VirtualTryOn locale="en" browPreview={{ samplePath: "/images/eyebrow/original.webp", onPreview: track }} />);
+    await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Try the sample" })); });
+    expect(createModel).toHaveBeenCalledTimes(1);
+    await advance(12_000);
+    expect(screen.queryByText("Photo loading timed out. Please try again.")).not.toBeInTheDocument();
+    expect(track).not.toHaveBeenCalled();
+    if (expires) {
+      await advance(34_000);
+      expect(screen.getByRole("alert")).toHaveTextContent("The face model took too long to load. Try again.");
+    }
+    await act(async () => { completeModel(); });
+    if (expires) {
+      expect(track).not.toHaveBeenCalled();
+    } else {
+      expect(screen.getByText("One face detected — ready to try on.")).toBeInTheDocument();
+      expect(track.mock.calls).toEqual([["sample"]]);
+    }
+  });
+});
+
 describe("实时试妆（存储/模型/网络均为受控替身）", () => {
   it.each(["/api/uploads/sign", "/api/makeup/generate"])("收到 %s 关闭响应时保留实时预览且不进入未知任务状态", async (endpoint) => {
     const original = vi.mocked(fetch).getMockImplementation()!;
