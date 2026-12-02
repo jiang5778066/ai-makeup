@@ -3,7 +3,7 @@ import { BadgeCheck, Camera, Check, Lock, ShieldCheck, Sparkles } from "lucide-r
 import Image from "next/image";
 import Link from "next/link";
 import type { LandingPage as LandingPageContent } from "@/lib/content";
-import { getStyleLibrary, pricingPlans } from "@/lib/content";
+import { getStyleLibrary, isMakeupPreviewLanding, pricingPlans } from "@/lib/content";
 import { planIdForCheckout } from "@/lib/checkout-plans";
 import type { Locale } from "@/lib/i18n";
 import { localizePath } from "@/lib/i18n";
@@ -50,7 +50,11 @@ export function LandingPage({
   const isChinese = locale === "zh-CN";
   const focusedVirtualPart = VIRTUAL_PART_BY_SLUG[page.slug];
   const showVirtualTryOn = page.slug === "virtual-makeup-try-on" || Boolean(focusedVirtualPart);
+  const isMakeupPreview = isMakeupPreviewLanding(page.slug);
+  const isFoundationPreview = page.slug === "ai-foundation-makeup";
   const heroTitle = page.h1.replaceAll("-", "‑");
+  const secondaryHref = isFoundationPreview ? localizePath("/virtual-makeup-try-on", locale)
+    : isMakeupPreview ? "#makeup-parts" : localizePath("/pricing", locale);
 
   if (page.slug === "ai-makeup") {
     return (
@@ -89,22 +93,26 @@ export function LandingPage({
             <p className="lead">{page.description}</p>
             <div className="hero-actions">
               <a className="button" href="#try">{page.primaryCta}</a>
-              <Link className="ghost-button" href={localizePath("/pricing", locale)}>{page.secondaryCta}</Link>
+              <Link className="ghost-button" href={secondaryHref}>{page.secondaryCta}</Link>
             </div>
             <div className="trust-row" aria-label={isChinese ? "产品说明" : "Product facts"}>
-              <div className="trust-pill"><strong>3</strong><span>{isChinese ? "注册免费生成" : "free signup results"}</span></div>
-              <div className="trust-pill"><strong>9</strong><span>{isChinese ? "实时局部妆效" : "live makeup effects"}</span></div>
+              {isMakeupPreview
+                ? <div className="trust-pill"><strong>{isChinese ? "免费" : "Free"}</strong><span>{isChinese ? "不用登录" : "No account needed"}</span></div>
+                : <div className="trust-pill"><strong>3</strong><span>{isChinese ? "注册免费生成" : "free signup results"}</span></div>}
+              <div className="trust-pill"><strong>{isFoundationPreview ? 4 : 9}</strong><span>{isFoundationPreview
+                ? (isChinese ? "粉底妆效预设" : "foundation presets")
+                : (isChinese ? "实时局部妆效" : "live makeup effects")}</span></div>
               <div className="trust-pill"><strong>{isChinese ? "本地" : "Local"}</strong><span>{isChinese ? "预览不上云" : "private preview"}</span></div>
             </div>
           </div>
-          <div className="preview-frame" aria-label={isChinese ? "妆容前后对比示意" : "Before and after makeup proof"}>
+          <div className="preview-frame" aria-label={isChinese ? "妆容前后对比示意" : isMakeupPreview ? "Illustrative before and after makeup comparison" : "Before and after makeup proof"}>
             <div className="hero-portrait before">
               <Image src="/images/makeup-hero-portrait.jpg" alt={isChinese ? "试妆前的人像" : "Portrait before virtual makeup"} fill priority sizes="(max-width: 760px) 44vw, 24vw" />
               <span>{isChinese ? "试妆前" : "Before"}</span>
             </div>
             <div className="hero-portrait after">
-              <Image src="/images/makeup-hero-portrait.jpg" alt={isChinese ? "试妆后的效果" : "Portrait after virtual makeup"} fill priority sizes="(max-width: 760px) 44vw, 24vw" />
-              <span>{isChinese ? "试妆后" : "After"}</span>
+              <Image src="/images/makeup-hero-portrait.jpg" alt={isMakeupPreview ? (isChinese ? "妆效示意人像" : "Portrait with an illustrative makeup overlay") : (isChinese ? "试妆后的效果" : "Portrait after virtual makeup")} fill priority sizes="(max-width: 760px) 44vw, 24vw" />
+              <span>{isMakeupPreview ? (isChinese ? "妆效示意" : "Illustration") : (isChinese ? "试妆后" : "After")}</span>
             </div>
             <div className="preview-divider" aria-hidden="true"><span>↔</span></div>
           </div>
@@ -114,9 +122,16 @@ export function LandingPage({
           <div className="section-header">
             <div>
               <span className="eyebrow"><Camera size={15} aria-hidden="true" /> {isChinese ? "在线美妆台" : "Online beauty counter"}</span>
-              <h2>{showVirtualTryOn ? (isChinese ? "上传或打开摄像头，实时组合九种妆效" : "Upload or open the camera. Build nine effects live.") : (isChinese ? "上传、选择、生成、下载" : "Upload, choose, generate, download")}</h2>
+              <h2>{isFoundationPreview ? (isChinese ? "在同一张照片上试四种预设" : "Try four presets on the same photo")
+                : isMakeupPreview ? (isChinese ? "选照片或打开摄像头，实时试妆" : "Choose a photo or use your camera to try makeup live")
+                : showVirtualTryOn ? (isChinese ? "上传或打开摄像头，实时组合九种妆效" : "Upload or open the camera. Build nine effects live.")
+                : (isChinese ? "上传、选择、生成、下载" : "Upload, choose, generate, download")}</h2>
             </div>
-            <p>{isChinese ? "实时预览仅在设备上处理；只有生成高清结果时才上传照片。成功结果消耗 1 credit，失败自动退回。" : "Live previews run on your device. Photos upload only for an HD result. Successful results use one credit; failures are returned automatically."}</p>
+            <p>{isMakeupPreview
+              ? (isChinese ? "实时预览在你的设备上完成。高清生成开放时，需登录并同意后才会上传原图和预览图；使用摄像头时，原图指未加妆的画面。"
+                : "Live preview runs on your device. If HD generation is available and you choose it, sign in and agree to upload both the original and the preview image. With the camera, the original is a frame without makeup.")
+              : (isChinese ? "实时预览仅在设备上处理；只有生成高清结果时才上传照片。成功结果消耗 1 credit，失败自动退回。"
+                : "Live previews run on your device. Photos upload only for an HD result. Successful results use one credit; failures are returned automatically.")}</p>
           </div>
           {showVirtualTryOn ? (
             <VirtualTryOn locale={locale} focusedPart={focusedVirtualPart} />
@@ -136,7 +151,7 @@ export function LandingPage({
           )}
         </section>
 
-        <section className="container section">
+        {!isMakeupPreview && <section className="container section">
           <div className="section-header">
             <div>
               <span className="eyebrow"><BadgeCheck size={15} aria-hidden="true" /> {isChinese ? "全脸风格" : "Full-face styles"}</span>
@@ -153,9 +168,9 @@ export function LandingPage({
               </article>
             ))}
           </div>
-        </section>
+        </section>}
 
-        <section className="container section">
+        <section className="container section" id={isMakeupPreview ? "makeup-parts" : undefined}>
           <div className="section-header">
             <div>
               <span className="eyebrow"><ShieldCheck size={15} aria-hidden="true" /> {isChinese ? "九个实时工具" : "Nine live tools"}</span>
@@ -164,13 +179,17 @@ export function LandingPage({
             <p>{isChinese ? "每个工具有独立入口、四种预设与强度控制，也可以在统一试妆台组合使用。" : "Each tool has a dedicated entry, four presets and intensity control, while the shared counter lets you combine them."}</p>
           </div>
           <div className="parts-grid">
-            {TOOL_LINKS.map(([slug, en, zh]) => (
-              <Link className="part-button" key={slug} href={localizePath(`/${slug}`, locale)}>{isChinese ? zh : en}</Link>
-            ))}
+            {TOOL_LINKS.map(([slug, en, zh]) => {
+              const label = isMakeupPreview && slug === "ai-eyebrow" ? (isChinese ? "试眉色" : "Try brow colors")
+                : isMakeupPreview && slug === "ai-foundation-makeup" ? (isChinese ? "比较粉底妆效" : "Compare foundation looks")
+                : isChinese ? zh : en;
+              const href = isFoundationPreview && slug === page.slug ? "#try" : localizePath(`/${slug}`, locale);
+              return <Link className="part-button" key={slug} href={href}>{label}</Link>;
+            })}
           </div>
         </section>
 
-        <PricingSection locale={locale} />
+        {!isMakeupPreview && <PricingSection locale={locale} />}
         <FaqSection page={page} locale={locale} />
       </main>
     </SiteShell>

@@ -42,6 +42,9 @@ export type LandingPage = {
   faqs: Array<{ question: string; answer: string }>;
 };
 
+export const isMakeupPreviewLanding = (slug: LandingSlug) =>
+  slug === "virtual-makeup-try-on" || slug === "ai-foundation-makeup";
+
 export const landingSlugs: LandingSlug[] = [
   "home",
   "ai-makeup",
@@ -172,17 +175,21 @@ const englishPages: Record<LandingSlug, LandingPage> = {
     slug: "virtual-makeup-try-on",
     title: "Virtual Makeup Try-On",
     eyebrow: "Lipstick, foundation, eyes, blush",
-    h1: "Virtual makeup try-on for every detail",
+    h1: "Virtual makeup try-on in your browser",
     description:
-      "Preview lipstick, foundation, blush, eye makeup, brows, contour, and highlight from a single clean interface.",
+      "Try makeup on your own photo or with your camera. Preview lipstick, blush, eye makeup, and more for free, without signing in.",
     primaryCta: "Start try-on",
     secondaryCta: "Explore parts",
-    seoTitle: "Virtual Makeup Try-On | AI Lipstick, Foundation and Eye Makeup",
+    seoTitle: "Free Virtual Makeup Try-On Online",
     seoDescription:
-      "Try lipstick, foundation, blush, eye makeup, brows, contour, and highlight online with AI virtual makeup try-on.",
-    keywords: ["virtual makeup try on", "ai lipstick try on", "foundation try on"],
-    sections: ["Part-by-part controls", "Shade comparison", "Beauty ecommerce ready"],
-    faqs: sharedEnglishFaqs
+      "Try makeup online for free with your photo or camera. Preview lipstick, blush, foundation, and eye makeup in your browser, without signing in.",
+    keywords: ["virtual makeup try on", "makeup try on"],
+    sections: ["Photo and live camera preview", "Nine adjustable makeup effects", "Local preview without sign-in"],
+    faqs: [
+      { question: "Can I try makeup without an account?", answer: "Yes. Open a clear front-facing photo or allow camera access to preview makeup for free. You can switch shades and adjust the intensity of each effect." },
+      { question: "Does my photo leave my device?", answer: "Not for the live preview. Your photo or camera frames stay in your browser. If HD generation is available and you choose it, you’ll need to sign in and agree to upload both the original photo or camera frame and the locally rendered preview image." },
+      { question: "Can I combine makeup effects?", answer: "Yes. Turn on the parts you want, then adjust the shade and intensity for each. Start with one change at a time to see what each effect does." }
+    ]
   },
   "what-makeup-suits-my-face-ai": {
     slug: "what-makeup-suits-my-face-ai",
@@ -204,17 +211,21 @@ const englishPages: Record<LandingSlug, LandingPage> = {
     slug: "ai-foundation-makeup",
     title: "AI Foundation Makeup",
     eyebrow: "Base and complexion preview",
-    h1: "Preview foundation finishes with AI",
+    h1: "Compare four foundation looks on your own photo",
     description:
-      "Compare matte, satin, radiant, and soft-focus foundation finishes before choosing your base look.",
+      "Try the natural, radiant, satin, and soft matte presets on the same photo. Each is a color overlay, not a match for real texture or product shades.",
     primaryCta: "Try foundation",
-    secondaryCta: "Open full studio",
-    seoTitle: "AI Foundation Makeup | Preview Foundation Looks Online",
+    secondaryCta: "Open full makeup try-on",
+    seoTitle: "AI Foundation Makeup: Try Four Looks Online",
     seoDescription:
-      "Use AI foundation makeup preview to compare base finishes and complexion styles online before trying a new look.",
-    keywords: ["ai foundation makeup", "foundation makeup ai", "foundation try on"],
-    sections: ["Finish previews", "General base references", "Natural base options"],
-    faqs: sharedEnglishFaqs
+      "Preview four foundation color overlays on your own photo for free. Compare the presets in your browser; no skin texture or product shade matching.",
+    keywords: ["ai foundation makeup", "foundation makeup preview"],
+    sections: ["Four foundation preview presets", "Adjustable intensity", "Photo and live camera preview"],
+    faqs: [
+      { question: "How do I compare foundation presets?", answer: "Use the same front-facing photo in even light. Switch between the four presets at the same intensity, then turn the effect off to compare with the original." },
+      { question: "Will this find my foundation shade?", answer: "No. These presets overlay color. They do not simulate actual product texture, measure undertones, match a shade number, or recommend a brand." },
+      { question: "Do I have to upload a photo to compare presets?", answer: "No. Choose a photo from your device or use the camera. The free preview stays in your browser and does not require an account." }
+    ]
   },
   "ai-lipstick-try-on": {
     slug: "ai-lipstick-try-on",
@@ -475,15 +486,19 @@ const chinesePages: Record<LandingSlug, LandingPage> = {
     ...englishPages["virtual-makeup-try-on"],
     title: "虚拟试妆",
     eyebrow: "口红、粉底、眼妆、腮红",
-    h1: "每个妆容细节都能在线试",
-    description: "用一个清爽工作台预览口红、粉底、腮红、眼妆、眉毛、修容和高光。",
+    h1: "在浏览器里试妆",
+    description: "选一张自己的照片，或打开摄像头，就能免费试口红、腮红、眼妆等妆效，不用登录。",
     primaryCta: "开始试妆",
     secondaryCta: "探索部位",
-    seoTitle: "虚拟试妆 | AI 口红、粉底和眼妆试妆",
-    seoDescription: "在线试口红、粉底、腮红、眼妆、眉毛、修容和高光，快速预览 AI 虚拟试妆效果。",
-    keywords: ["虚拟试妆", "AI 口红试色", "粉底试妆"],
-    sections: ["分部位控制", "色号比较", "适合美妆电商"],
-    faqs: sharedChineseFaqs
+    seoTitle: "在线虚拟试妆｜用照片或摄像头免费预览",
+    seoDescription: "用自己的照片或摄像头在线试口红、腮红、粉底和眼妆。妆效在浏览器内实时预览，免费，不用登录。",
+    keywords: ["虚拟试妆", "在线试妆"],
+    sections: ["照片和摄像头预览", "九种可调的局部妆效", "不用登录即可本地预览"],
+    faqs: [
+      { question: "不用注册也能试妆吗？", answer: "可以。选择一张清晰的正脸照，或允许使用摄像头，就能免费预览。每种妆效可以换颜色、调深浅。" },
+      { question: "照片会离开我的设备吗？", answer: "本地实时预览不会上传照片或摄像头画面。高清生成开放时，如果你主动选择生成，需先登录并同意上传原图（或摄像头原始画面）和本地渲染的预览图。" },
+      { question: "可以同时试几种妆效吗？", answer: "可以。打开要试的部位，分别调整颜色和强度。可以先开一种，看清变化之后再叠加。" }
+    ]
   },
   "what-makeup-suits-my-face-ai": {
     ...englishPages["what-makeup-suits-my-face-ai"],
@@ -503,15 +518,19 @@ const chinesePages: Record<LandingSlug, LandingPage> = {
     ...englishPages["ai-foundation-makeup"],
     title: "AI 粉底妆容",
     eyebrow: "底妆效果预览",
-    h1: "用 AI 预览粉底妆效",
-    description: "比较哑光、缎光、水光和柔焦底妆效果，找到更适合你的底妆风格。",
+    h1: "用自己的照片比较四种粉底妆效",
+    description: "用同一张照片试试自然、水光、缎光和柔雾四种预设。预览只叠加颜色，不模拟真实质地，也不匹配产品色号。",
     primaryCta: "试粉底妆",
-    secondaryCta: "打开完整工作台",
-    seoTitle: "AI 粉底妆容 | 在线预览底妆效果",
-    seoDescription: "用 AI 粉底妆容工具在线比较不同底妆妆效，预览自然、柔焦和水光底妆。",
-    keywords: ["AI 粉底妆容", "粉底试妆", "底妆 AI"],
-    sections: ["妆效预览", "通用底妆参考", "自然底妆选择"],
-    faqs: sharedChineseFaqs
+    secondaryCta: "打开完整试妆台",
+    seoTitle: "AI 粉底试妆｜在线比较四种妆效",
+    seoDescription: "用自己的照片在线比较自然、水光、缎光和柔雾四种粉底叠色。浏览器内免费预览，不模拟产品质地，不匹配粉底色号。",
+    keywords: ["粉底试妆", "底妆妆效预览"],
+    sections: ["四种粉底妆效预设", "可调妆效强度", "照片和摄像头预览"],
+    faqs: [
+      { question: "怎么比较四种底妆预设？", answer: "选一张光线均匀的正脸照，保持强度不变，依次切换四种预设。关掉粉底效果，还可以和原图对照。" },
+      { question: "工具能帮我找粉底色号吗？", answer: "不能。预设只在照片上叠加颜色，不模拟实际产品的质地，不检测冷暖底色，不匹配产品色号，也不推荐品牌。" },
+      { question: "比较底妆需要上传照片吗？", answer: "不需要。可以从设备上选择照片，也可以用摄像头；免费预览在浏览器内完成，不用注册。" }
+    ]
   },
   "ai-lipstick-try-on": {
     ...englishPages["ai-lipstick-try-on"],

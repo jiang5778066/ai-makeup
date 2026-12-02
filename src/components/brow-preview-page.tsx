@@ -1,5 +1,7 @@
 import Image from "next/image";
+import Link from "next/link";
 import type { Locale } from "@/lib/i18n";
+import { localizePath } from "@/lib/i18n";
 import { browPreviewCopy, browSamplePath } from "@/lib/brow-preview";
 import { SiteShell } from "./site-shell";
 import { BrowPreviewStudio } from "./brow-preview-studio";
@@ -35,6 +37,9 @@ export function BrowPreviewPage({ locale, path }: Readonly<{ locale: Locale; pat
           {copy.questions.map(([question, answer]) => (
             <details key={question}><summary>{question}</summary><p>{answer}</p></details>
           ))}
+          <Link className="ghost-button" href={localizePath("/virtual-makeup-try-on", locale)}>
+            {locale === "zh-CN" ? "打开完整试妆台" : "Open full makeup try-on"}
+          </Link>
         </section>
       </main>
     </SiteShell>

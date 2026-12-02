@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import type { LandingPage } from "./content";
+import { isMakeupPreviewLanding } from "./content";
 import type { Locale } from "./i18n";
 import { alternateLanguagesForPath, localizePath } from "./i18n";
 
@@ -63,7 +64,7 @@ export function pageSchemas(page: LandingPage, locale: Locale, path: string) {
         }
       }))
     },
-    {
+    ...(!isMakeupPreviewLanding(page.slug) ? [{
       "@context": "https://schema.org",
       "@type": "HowTo",
       name: page.h1,
@@ -72,7 +73,7 @@ export function pageSchemas(page: LandingPage, locale: Locale, path: string) {
         { "@type": "HowToStep", name: locale === "zh-CN" ? "选择妆容风格" : "Choose a makeup style" },
         { "@type": "HowToStep", name: locale === "zh-CN" ? "生成并下载结果" : "Generate and download the result" }
       ]
-    },
+    }] : []),
     {
       "@context": "https://schema.org",
       "@type": "BreadcrumbList",
