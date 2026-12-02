@@ -1,11 +1,24 @@
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { SiteShell } from "./site-shell";
 import { TrustPage } from "./trust-page";
 
-afterEach(() => { document.body.style.overflow = ""; window.history.replaceState({}, "", "/"); });
+afterEach(() => { vi.unstubAllEnvs(); document.body.style.overflow = ""; window.history.replaceState({}, "", "/"); });
 
 describe("两套平台外壳", () => {
+  it.each(["en", "zh-CN"] as const)("%s 作品工作台页脚提供已配置的客服邮箱", (locale) => {
+    vi.stubEnv("SUPPORT_EMAIL", "support@framekoi.test");
+    render(<SiteShell locale={locale} currentPath="/my-creations"><main>作品</main></SiteShell>);
+    const footer = screen.getByRole("contentinfo");
+    expect(within(footer).getByRole("link", { name: "support@framekoi.test" })).toHaveAttribute("href", "mailto:support@framekoi.test");
+  });
+  it("未配置客服邮箱时，页脚不显示无效的联系入口", () => {
+    vi.stubEnv("SUPPORT_EMAIL", "wrong-address");
+    render(<SiteShell locale="en" currentPath="/my-creations"><main>作品</main></SiteShell>);
+    const footer = screen.getByRole("contentinfo");
+    expect(footer.querySelector('a[href^="mailto:"]')).toBeNull();
+    expect(footer).not.toHaveTextContent("Our support email is being configured");
+  });
   it("横向导航提供社区快捷入口", () => {
     render(<SiteShell locale="en" currentPath="/"><main>Page content</main></SiteShell>);
     const nav = screen.getByRole("navigation", { name: "Primary navigation" });
