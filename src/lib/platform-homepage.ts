@@ -3,7 +3,7 @@ import { platformEntry, platformEntries, type PlatformEntry, type PlatformMode }
 import { isWanPath } from "./platform-wan-model-data";
 
 import { isGeneratorPath } from "./platform-generator-data";
-import { isVideoModelPath } from "./platform-video-model-data";
+import { isVideoModelPath } from "./platform-video-model-parameters";
 
 import { isDirectoryPath } from "./platform-directory-data";
 import { isRootGeneratorPath } from "./platform-root-generator-data";

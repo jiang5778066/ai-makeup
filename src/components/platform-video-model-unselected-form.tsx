@@ -2,7 +2,7 @@
 
 import {useState} from "react";
 import {generatorModels} from "@/lib/platform-generator-data";
-import {changeVideoModelMode, changeVideoModelSelection, selectableVideoModels, videoModelConfig} from "@/lib/platform-video-model-data";
+import {changeVideoModelMode, changeVideoModelSelection, selectableVideoModels, videoModelConfig} from "@/lib/platform-video-model-parameters";
 import type {VideoModelPath} from "@/lib/platform-generator-data";
 import {GeneratorModes, GeneratorChoices, GeneratorUnavailable, type GeneratorFormProps} from "./platform-image-generator-form";
 import {PlatformGeneratorModelPicker} from "./platform-generator-model-picker";

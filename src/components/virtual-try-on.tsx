@@ -62,7 +62,7 @@ function canvasBlob(canvas: HTMLCanvasElement): Promise<Blob> {
   });
 }
 
-async function uploadBlob(blob: Blob, filename: string, signal: AbortSignal): Promise<string> {
+async function signUpload(blob: Blob, filename: string, signal: AbortSignal) {
   const sign = await fetch("/api/uploads/sign", {
     method: "POST",
     signal,
@@ -78,10 +78,14 @@ async function uploadBlob(blob: Blob, filename: string, signal: AbortSignal): Pr
     const payload = await sign.json().catch(() => ({}));
     throw new Error(payload.code ?? "upload_sign_failed");
   }
-  const { uploadUrl, uploadKey } = (await sign.json()) as {
-    uploadUrl: string;
-    uploadKey: string;
-  };
+  const { uploadUrl, uploadKey } = await sign.json();
+  if (!uploadUrl || typeof uploadUrl !== "string" || !uploadKey || typeof uploadKey !== "string") {
+    throw new Error("upload_sign_failed");
+  }
+  return { uploadUrl, uploadKey, blob };
+}
+
+async function uploadBlob({ blob, uploadUrl, uploadKey }: Awaited<ReturnType<typeof signUpload>>, signal: AbortSignal) {
   const uploaded = await fetch(uploadUrl, {
     method: "PUT",
     signal,
@@ -95,13 +99,17 @@ async function uploadBlob(blob: Blob, filename: string, signal: AbortSignal): Pr
 export function VirtualTryOn({
   locale,
   focusedPart = "lipstick",
+  generationEnabled = false,
   browPreview
 }: Readonly<{
   locale: Locale;
   focusedPart?: MakeupPart;
+  generationEnabled?: boolean;
   browPreview?: { samplePath: string; onPreview: (source: BrowPreviewSource) => void };
 }>) {
   const previewOnly = Boolean(browPreview);
+  const [serviceClosed, setServiceClosed] = useState<"before-upload" | "after-upload" | null>(null);
+  const canGenerate = !previewOnly && generationEnabled && !serviceClosed;
   const initialPart = previewOnly ? "brows" : focusedPart;
   const [activePart, setActivePart] = useState<MakeupPart>(initialPart);
   const [config, setConfig] = useState<MakeupConfig>(() => initialConfig(initialPart));
@@ -441,7 +449,7 @@ export function VirtualTryOn({
   }
 
   async function exportLook() {
-    if (submittingRef.current || isBusy || photoLoading || hasPending || uncertain) return;
+    if (!canGenerate || submittingRef.current || isBusy || photoLoading || hasPending || uncertain) return;
     const canvas = canvasRef.current;
     if (!canvas || faceState !== "ready") { setError(translated(locale, "Add one clear front-facing face first.", "请先使用一张清晰单人正脸照片。")); return; }
     if (!Object.values(config).some((layer) => layer?.enabled)) { setError(translated(locale, "Enable at least one makeup effect.", "请至少开启一个妆效。")); return; }
@@ -459,10 +467,12 @@ export function VirtualTryOn({
       const { balance } = await balanceResponse.json();
       if (typeof balance !== "number" || balance < 1) { setError(translated(locale, "Not enough credits. Check your balance before generating.", "额度不足，请先查看余额并补充额度。")); return; }
       const renderedBlob = await canvasBlob(canvas);
-      const [uploadKey, renderedUploadKey] = await Promise.all([
-        uploadBlob(source, sourceMode === "camera" ? "camera-source.png" : sourceFileRef.current?.name ?? "source.png", controller.signal),
-        uploadBlob(renderedBlob, "virtual-try-on.png", controller.signal)
+      // 两张图都拿到签名后才发送图片，避免服务关闭时只上传了其中一张。
+      const signed = await Promise.all([
+        signUpload(source, sourceMode === "camera" ? "camera-source.png" : sourceFileRef.current?.name ?? "source.png", controller.signal),
+        signUpload(renderedBlob, "virtual-try-on.png", controller.signal)
       ]);
+      const [uploadKey, renderedUploadKey] = await Promise.all(signed.map(item => uploadBlob(item, controller.signal)));
       submitted = true;
       const response = await fetch("/api/makeup/generate", {
         method: "POST", signal: controller.signal, headers: { "Content-Type": "application/json" },
@@ -471,7 +481,8 @@ export function VirtualTryOn({
       if (response.status === 401) { submitted = false; await loginWithDraft(source); return; }
       if (!response.ok) {
         if (response.status === 503 && (await response.json().catch(() => null))?.code === "generation_disabled") {
-          throw new Error("generation_disabled");
+          setServiceClosed("after-upload");
+          return;
         }
         if (response.status >= 500) throw new Error("uncertain_submission");
         submitted = false;
@@ -482,10 +493,8 @@ export function VirtualTryOn({
       const description = MAKEUP_PARTS.filter((part) => config[part]?.enabled).map((part) => `${PART_NAMES[part][locale]} ${config[part]!.intensity}%`).join(" · ");
       query.start({ version: 1, generationId, tool: "virtual_try_on", path, createdAt: Date.now(), style: { id: "virtual-custom", name: translated(locale, "Custom makeup", "自定义妆容"), description } });
     } catch (exportError) {
-      if (exportError instanceof Error && exportError.message === "generation_disabled") {
-        setError(translated(locale, "Saving HD results is currently unavailable.", "高清结果保存暂未开放。"));
-      }
-      else if (submitted) setUncertain(true);
+      if (submitted) setUncertain(true);
+      else if (exportError instanceof Error && exportError.message === "generation_disabled") setServiceClosed("before-upload");
       else if (exportError instanceof Error && exportError.message === "auth_required") await loginWithDraft(source);
       else setError(translated(locale, "Could not check your balance or upload the photo. Please try again.", "余额检查或照片上传失败，请稍后重试。"));
     } finally { clearTimeout(timeout); submittingRef.current = false; setUploading(false); }
@@ -540,7 +549,10 @@ export function VirtualTryOn({
         const loaded = await loading;
         if (!isCurrent()) return;
         if (!loaded) { setRestoreFailed(true); setDraftNotice(translated(locale, "Saved photo could not load. The draft was kept; retry restoration or choose a new photo.", "保存的照片加载失败，草稿仍保留；可重试恢复或重新选图。")); return; }
-        setRestoreFailed(false); setDraftNotice(translated(locale, "Photo and settings restored. Review consent before creating an HD result.", "照片与局部设置已恢复，生成高清结果前请重新确认同意。"));
+        setRestoreFailed(false);
+        setDraftNotice(canGenerate
+          ? translated(locale, "Photo and settings restored. Review consent before creating an HD result.", "照片与局部设置已恢复，生成高清结果前请重新确认同意。")
+          : translated(locale, "Photo and settings restored for local preview.", "照片与局部设置已恢复，可继续在本机试妆。"));
         try { await consumeMakeupDraft(draft); }
         catch { if (isCurrent()) setDraftNotice(translated(locale, "Photo restored, but the saved copy could not be removed. It may reappear on refresh.", "照片已恢复，但保存的副本未能删除，刷新后可能再次恢复。")); }
       } catch {
@@ -562,7 +574,7 @@ export function VirtualTryOn({
     if (faceState === "multiple") return translated(locale, "Use a photo with one person only.", "请使用只有一人的照片。" );
     if (faceState === "none") return translated(locale, "No clear front-facing face detected.", "未识别到清晰正脸。" );
     if (previewOnly) return translated(locale, "Your photo stays on this device.", "照片只在这台设备上处理。");
-    return translated(locale, "Your preview stays on this device until HD export.", "高清生成前，预览仅在本机处理。" );
+    return translated(locale, "Live preview runs on this device.", "实时预览在本机处理。");
   }, [faceState, locale, previewOnly]);
 
   return (
@@ -669,10 +681,10 @@ export function VirtualTryOn({
 
         {previewOnly && error && <p className="tool-error" role="alert">{error}</p>}
         {!previewOnly && <>
-        <label className="privacy-consent">
+        {canGenerate && <label className="privacy-consent">
           <input type="checkbox" checked={consent} onChange={(event) => setConsent(event.target.checked)} />
           <span>{translated(locale, "I am 18+ and agree to upload this frame only when creating the HD result.", "我已年满 18 岁，并同意仅在生成高清结果时上传当前画面。")}</span>
-        </label>
+        </label>}
 
         {error ? <p className="tool-error" role="alert">{error}</p> : null}
         {generationMessage(locale, query.phase, query.reason) ? <p className="tool-error" role="alert">{generationMessage(locale, query.phase, query.reason)}</p> : null}
@@ -680,7 +692,7 @@ export function VirtualTryOn({
         {query.storageWarning && query.reason !== "storage" ? <p className="tool-note" role="status">{translated(locale, "Task recovery storage is unavailable. Check history before resubmitting after refresh.", "任务恢复存储不可用，刷新后请先查看历史记录再决定是否提交新任务。")}</p> : null}
         {hasPending ? <div className="generation-actions">
           {query.phase === "auth" ? <button className="ghost-button" type="button" onClick={() => void loginWithDraft()}>{translated(locale, "Sign in to continue", "登录继续")}</button> : <button className="ghost-button" type="button" onClick={query.resume}>{translated(locale, "Continue checking original task", "继续查询原任务")}</button>}
-          <button className="text-button" type="button" onClick={() => query.reset()}>{translated(locale, "Choose a new generation · credit rules apply", "选择新生成 · 沿用额度规则")}</button>
+          {canGenerate && <button className="text-button" type="button" onClick={() => query.reset()}>{translated(locale, "Choose a new generation · credit rules apply", "选择新生成 · 沿用额度规则")}</button>}
         </div> : null}
         {uncertain ? <div className="generation-notice" role="alert">
           <p>{translated(locale, "The submission response was lost. A task may already exist. Check history before starting another generation; this page will not resubmit automatically.", "提交响应丢失，任务可能已经创建。请先查看历史记录再决定是否新生成；页面不会自动重复提交。")}</p>
@@ -690,11 +702,21 @@ export function VirtualTryOn({
         {draftNotice ? <p className="tool-note" role="status">{draftNotice}</p> : null}
         {restoreFailed ? <button className="ghost-button" type="button" onClick={() => { cancelPhotoLoad(); setRestoreAttempt((value) => value + 1); }}>{translated(locale, "Retry draft restoration", "重试恢复草稿")}</button> : null}
 
-        <p className="tool-note">{translated(locale, "Local live preview is free. HD generation requires sign-in and uses 1 account credit.", "本地实时预览免费，高清生成需登录并使用 1 个账户额度。")}</p>
-        <button className="generate-look-button" type="button" disabled={isBusy || photoLoading || hasPending || uncertain || restoreFailed} onClick={() => { if (!query.session || query.reset()) void exportLook(); }}>
-          {isBusy ? <LoaderCircle className="spin" size={18} aria-hidden="true" /> : <Sparkles size={18} aria-hidden="true" />}
-          {uploading ? translated(locale, "Uploading…", "上传中…") : query.phase === "querying" ? translated(locale, "Creating HD result…", "正在生成高清结果…") : query.session ? translated(locale, "Generate new result · 1 credit", "生成新结果 · 1 credit") : translated(locale, "Create HD result · 1 credit", "生成高清结果 · 1 credit")}
-        </button>
+        {canGenerate ? (
+          <>
+            <p className="tool-note">{translated(locale, "Local live preview is free. HD generation requires sign-in and uses 1 account credit.", "本地实时预览免费，高清生成需登录并使用 1 个账户额度。")}</p>
+            <button className="generate-look-button" type="button" disabled={isBusy || photoLoading || hasPending || uncertain || restoreFailed} onClick={() => { if (!query.session || query.reset()) void exportLook(); }}>
+              {isBusy ? <LoaderCircle className="spin" size={18} aria-hidden="true" /> : <Sparkles size={18} aria-hidden="true" />}
+              {uploading ? translated(locale, "Uploading…", "上传中…") : query.phase === "querying" ? translated(locale, "Creating HD result…", "正在生成高清结果…") : query.session ? translated(locale, "Generate new result · 1 credit", "生成新结果 · 1 credit") : translated(locale, "Create HD result · 1 credit", "生成高清结果 · 1 credit")}
+            </button>
+          </>
+        ) : (
+          <p className="tool-note" role="status">
+            {serviceClosed === "after-upload"
+              ? translated(locale, "HD generation is temporarily unavailable. Your photos were already uploaded. No task was created or credits used. You can continue previewing locally.", "高清生成暂未开放。原图和预览图已上传，本次未创建任务，未扣积分。你可以继续在本机试妆。")
+              : translated(locale, "HD generation is temporarily unavailable. Live preview is free and runs on this device.", "高清生成暂未开放。你可以免费在本机实时试妆。")}
+          </p>
+        )}
 
         {result?.status === "done" && result.resultUrl ? (
           <div className="tryon-result">

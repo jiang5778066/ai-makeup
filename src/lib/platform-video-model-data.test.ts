@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import faqSemanticContract from "../../docs/orca-delivery/trials/20261103-lanta-platform-replica/evidence/developer-c-08-faq-semantic-contract.json";
+import faqSemanticContract from "./test-fixtures/video-model-faq.json";
 import {
   initializeVideoModel,
   normalizeVideoModelState,
@@ -97,7 +97,7 @@ describe("C2c视频模型专页合同", () => {
       "happy-horse-1-0": "/ai-video-models/happy-horse-1-0",
     } as const;
 
-    for (const row of faqSemanticContract.rows) {
+    for (const row of faqSemanticContract) {
       const item = videoModelPages[paths[row.page as keyof typeof paths]].faq[row.index - 1];
       expect(item.question.en).toBe(row.questionEn);
       expect(item.question["zh-CN"]).toBe(row.questionZh);

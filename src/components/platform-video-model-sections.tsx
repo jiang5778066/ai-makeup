@@ -3,8 +3,7 @@
 import { createElement, useRef, useState, type ReactNode } from "react";
 import type { Locale } from "@/lib/i18n";
 import { localizePath } from "@/lib/i18n";
-import type { CoreVideoModelPath } from "@/lib/platform-generator-data";
-import { videoModelContent, type VideoSectionNode, type VideoReferenceSection } from "@/lib/platform-video-model-content-data";
+import type { VideoSectionNode, VideoReferenceSection } from "@/lib/platform-video-model-content-data";
 import { HomepageVideo } from "./platform-homepage-media";
 
 function chartNodes(node: VideoSectionNode): Exclude<VideoSectionNode, string>[] {
@@ -132,13 +131,11 @@ export function VideoModelReferenceSection({ section, locale }: { section: Video
   </div>;
 }
 
-export function VideoModelReferenceHero({ path, locale }: { path: CoreVideoModelPath; locale: Locale }) {
-  const section = videoModelContent[path][locale].find(item => item.index === 0)!;
+export function VideoModelReferenceHero({ section, locale }: { section: VideoReferenceSection; locale: Locale }) {
   return <VideoModelReferenceSection section={section} locale={locale}/>;
 }
 
-export function VideoModelReferenceBody({ path, locale, footer = false }: { path: CoreVideoModelPath; locale: Locale; footer?: boolean }) {
-  const sections = videoModelContent[path][locale];
+export function VideoModelReferenceBody({ sections, locale, footer = false }: { sections: VideoReferenceSection[]; locale: Locale; footer?: boolean }) {
   const last = sections.at(-1)?.index;
   return <>{sections.filter(item => item.index > 0 && (footer ? item.index === last : item.index !== last)).map(section => <VideoModelReferenceSection key={section.index} section={section} locale={locale}/>)}</>;
 }

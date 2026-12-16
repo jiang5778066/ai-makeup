@@ -4,6 +4,7 @@ import Image from "next/image";
 import Link from "next/link";
 import type { LandingPage as LandingPageContent } from "@/lib/content";
 import { getStyleLibrary, isMakeupPreviewLanding, pricingPlans } from "@/lib/content";
+import { isGenerationEnabled } from "@/lib/launch-flags";
 import { planIdForCheckout } from "@/lib/checkout-plans";
 import type { Locale } from "@/lib/i18n";
 import { localizePath } from "@/lib/i18n";
@@ -47,6 +48,7 @@ export function LandingPage({
   page: LandingPageContent;
 }>) {
   const styles = getStyleLibrary(locale);
+  const generationEnabled = isGenerationEnabled();
   const isChinese = locale === "zh-CN";
   const focusedVirtualPart = VIRTUAL_PART_BY_SLUG[page.slug];
   const showVirtualTryOn = page.slug === "virtual-makeup-try-on" || Boolean(focusedVirtualPart);
@@ -65,7 +67,9 @@ export function LandingPage({
               <div className="makeup-hero-copy">
                 <span className="makeup-beta-badge">AI Makeup · {isChinese ? "Beta 开发中" : "Beta in development"}</span>
                 <h1><span className="makeup-title-accent">{isChinese ? "AI 虚拟妆容" : "AI Makeup"}</span><br />{isChinese ? "在线生成器" : "Generator"}</h1>
-                <p className="lead">{isChinese ? "上传自拍，选择喜欢的妆容，探索适合自己的新风格。Beta 开发中，当前本地演示仅用于界面验证。" : "Upload a selfie and explore your next look. Beta in development; the local demo verifies the interface only."}</p>
+                <p className="lead">{generationEnabled
+                  ? (isChinese ? "上传自拍并选择风格。登录后每次生成使用 1 积分。" : "Choose a style and upload a selfie. Each generation costs 1 credit after sign-in.")
+                  : (isChinese ? "浏览妆容示例，或在本机实时试用口红、腮红和眼妆。" : "Browse makeup styles or try lipstick, blush and eye makeup live on this device.")}</p>
               </div>
               <div className="makeup-hero-comparison" aria-label={isChinese ? "AI 虚拟人物妆前妆后示意，非真实产品效果" : "AI-generated before and after illustration, not actual product results"}>
                 <Image src="/images/makeup-demo/hero-pair.webp" alt={isChinese ? "同一 AI 虚拟人物的素颜与柔和晚妆示意" : "AI-generated portrait illustrating bare skin and soft evening makeup"} fill sizes="(max-width: 800px) 100vw, 50vw" priority />
@@ -73,7 +77,7 @@ export function LandingPage({
                 <p>{isChinese ? "AI 虚拟人物 · 妆容示意，非真实产品效果" : "AI-generated · Style illustration, not actual product results"}</p>
               </div>
             </div>
-            <MakeupTool locale={locale} styles={styles} cta={isChinese ? "生成妆容" : "Generate makeup"} />
+            <MakeupTool generationEnabled={generationEnabled} locale={locale} styles={styles} cta={isChinese ? "生成妆容" : "Generate makeup"} />
           </section>
           <FaqSection page={page} locale={locale} />
         </main>
@@ -125,25 +129,25 @@ export function LandingPage({
               <h2>{isFoundationPreview ? (isChinese ? "在同一张照片上试四种预设" : "Try four presets on the same photo")
                 : isMakeupPreview ? (isChinese ? "选照片或打开摄像头，实时试妆" : "Choose a photo or use your camera to try makeup live")
                 : showVirtualTryOn ? (isChinese ? "上传或打开摄像头，实时组合九种妆效" : "Upload or open the camera. Build nine effects live.")
-                : (isChinese ? "上传、选择、生成、下载" : "Upload, choose, generate, download")}</h2>
+                : (isChinese ? "浏览妆容风格" : "Explore makeup styles")}</h2>
             </div>
             <p>{isMakeupPreview
               ? (isChinese ? "实时预览在你的设备上完成。高清生成开放时，需登录并同意后才会上传原图和预览图；使用摄像头时，原图指未加妆的画面。"
                 : "Live preview runs on your device. If HD generation is available and you choose it, sign in and agree to upload both the original and the preview image. With the camera, the original is a frame without makeup.")
-              : (isChinese ? "实时预览仅在设备上处理；只有生成高清结果时才上传照片。成功结果消耗 1 credit，失败自动退回。"
-                : "Live previews run on your device. Photos upload only for an HD result. Successful results use one credit; failures are returned automatically.")}</p>
+              : (isChinese ? "本机实时预览免费。全脸生成和高清导出开放时，每次使用 1 积分。"
+                : "Live preview is free on this device. Full-face generation and HD export cost 1 credit each when available.")}</p>
           </div>
           {showVirtualTryOn ? (
-            <VirtualTryOn locale={locale} focusedPart={focusedVirtualPart} />
+            <VirtualTryOn generationEnabled={generationEnabled} locale={locale} focusedPart={focusedVirtualPart} />
           ) : (
             <div className="grid generator-layout">
-              <MakeupTool locale={locale} styles={styles} cta={page.primaryCta} />
+              <MakeupTool generationEnabled={generationEnabled} locale={locale} styles={styles} cta={page.primaryCta} />
               <div className="grid">
                 {page.sections.map((section) => (
                   <article className="panel" key={section}>
                     <Check className="panel-check" size={18} aria-hidden="true" />
                     <h3>{section}</h3>
-                    <p>{isChinese ? "用清晰单人正脸照片获得更准确的五官边缘；结果可保存到作品库并随时下载。" : "Use a clear single-person front-facing photo for cleaner feature edges. Save finished results to My Creations."}</p>
+                    <p>{isChinese ? "试妆时选择光线均匀、五官清晰的单人正脸照，妆效会更贴合。" : "For a closer fit, use an evenly lit photo of one person facing the camera."}</p>
                   </article>
                 ))}
               </div>
@@ -155,9 +159,9 @@ export function LandingPage({
           <div className="section-header">
             <div>
               <span className="eyebrow"><BadgeCheck size={15} aria-hidden="true" /> {isChinese ? "全脸风格" : "Full-face styles"}</span>
-              <h2>{isChinese ? "十二种完整妆容，一张照片直接生成" : "Twelve complete looks from one photo"}</h2>
+              <h2>{isChinese ? "探索十二种完整妆容" : "Explore twelve complete looks"}</h2>
             </div>
-            <p>{isChinese ? "全脸风格使用 AI 生成；局部工具使用实时人脸关键点渲染。两种结果都进入同一个作品库。" : "Full-face looks use AI generation. Part tools use live face-landmark rendering. Both save into the same creation library."}</p>
+            <p>{isChinese ? "这些风格可作为搭配参考。本机试妆预览不会自动保存到作品库。" : "Use these looks as inspiration. Local previews are not automatically saved to My Creations."}</p>
           </div>
           <div className="grid four">
             {styles.map((style) => (
@@ -189,7 +193,7 @@ export function LandingPage({
           </div>
         </section>
 
-        {!isMakeupPreview && <PricingSection locale={locale} />}
+        {!isMakeupPreview && generationEnabled && <PricingSection locale={locale} />}
         <FaqSection page={page} locale={locale} />
       </main>
     </SiteShell>

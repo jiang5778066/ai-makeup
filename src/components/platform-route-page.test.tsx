@@ -8,7 +8,7 @@ vi.mock("./platform-workspace-page", () => ({ PlatformWorkspacePage: () => <h1>�
 vi.mock("./platform-generator-page", () => ({ PlatformGeneratorPage: ({ path, initialQuery }: {path:string;initialQuery:string}) => <h1>{path}:生成器:{initialQuery}</h1> }));
 vi.mock("./platform-wan-model-page", () => ({ PlatformWanModelPage: ({ path, locale, initialQuery }: { path: string; locale: string; initialQuery:string }) => <h1>{locale}:{path}:Wan:{initialQuery}</h1> }));
 vi.mock("./platform-directory-page", () => ({ PlatformDirectoryPage: ({ path, locale }: { path: string; locale: string }) => <h1>{locale}:{path}目录正文</h1> }));
-vi.mock("./platform-video-model-page", () => ({ PlatformVideoModelPage: ({ path, locale, initialQuery }: {path:string;locale:string;initialQuery:string}) => <h1>{locale}:{path}:VideoModel:{initialQuery}</h1> }));
+vi.mock("./platform-video-model-route", () => ({ PlatformVideoModelRoute: ({ path, locale, initialQuery }: {path:string;locale:string;initialQuery:string}) => <h1>{locale}:{path}:VideoModel:{initialQuery}</h1> }));
 vi.mock("./landing-page", () => ({ LandingPage: ({ page }: { page: { slug: string } }) => <h1>{page.slug}</h1> }));
 vi.mock("./platform-root-generator-page", () => ({ PlatformRootGeneratorPage: ({ path, locale }: { path: string; locale: string }) => <h1>{locale}:{path}:RootIntroduction</h1> }));
 

@@ -1,3 +1,4 @@
+import { isGenerationEnabled } from "./launch-flags";
 import type { Metadata } from "next";
 import type { LandingPage } from "./content";
 import { isMakeupPreviewLanding } from "./content";
@@ -40,6 +41,7 @@ export function metadataForPage(page: LandingPage, locale: Locale, path: string)
 }
 
 export function pageSchemas(page: LandingPage, locale: Locale, path: string) {
+  const generationEnabled = isGenerationEnabled();
   const url = `${siteUrl}${localizePath(path, locale)}`;
   return [
     {
@@ -49,7 +51,7 @@ export function pageSchemas(page: LandingPage, locale: Locale, path: string) {
       applicationCategory: "MultimediaApplication",
       operatingSystem: "Web",
       browserRequirements: "Requires JavaScript and a modern browser",
-      featureList: page.sections,
+      featureList: generationEnabled || isMakeupPreviewLanding(page.slug) ? page.sections : (locale === "zh-CN" ? ["本机实时试妆", "妆容风格参考"] : ["On-device makeup preview", "Makeup style references"]),
       url
     },
     {
@@ -64,7 +66,7 @@ export function pageSchemas(page: LandingPage, locale: Locale, path: string) {
         }
       }))
     },
-    ...(!isMakeupPreviewLanding(page.slug) ? [{
+    ...(generationEnabled && !isMakeupPreviewLanding(page.slug) ? [{
       "@context": "https://schema.org",
       "@type": "HowTo",
       name: page.h1,

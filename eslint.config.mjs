@@ -9,6 +9,7 @@ const config = [
       "coverage/**",
       "dist/**",
       "out/**",
+      "docs/orca-delivery/**",
       "public/mediapipe/**"
     ]
   }

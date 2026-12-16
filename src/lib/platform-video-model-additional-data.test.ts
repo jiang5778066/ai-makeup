@@ -1,4 +1,4 @@
-import sourceContract from "../../docs/orca-delivery/trials/20261103-lanta-platform-replica/evidence/developer-c-12-source-contract-v2.json";
+import choices from "./test-fixtures/video-model-choices.json";
 import { describe, it, expect } from "vitest";
 import { isVideoModelPath, initializeVideoModel, changeVideoModelMode, changeVideoModelSelection, normalizeVideoModelState, selectableVideoModels, videoModelDurationGated, restoreVideoModel, describeVideoModelIssues } from "./platform-video-model-data";
 
@@ -45,7 +45,7 @@ describe("C2d核准的五页局部状态合同", () => {
   });
   it("五页同24图/19文真实白名单，不接受伪型号或图片模型", () => {
     for(const path of [vheer,mind,sora,"/ai-video-models/grok-imagine","/ai-video-models/veo-3"] as const){
-      expect(selectableVideoModels(path,"image")).toEqual(sourceContract.modelMap["图生"].map(row=>row.local.id));expect(selectableVideoModels(path,"text")).toEqual(sourceContract.modelMap["文生"].map(row=>row.local.id));
+      expect(selectableVideoModels(path,"image")).toEqual(choices.image);expect(selectableVideoModels(path,"text")).toEqual(choices.text);
       expect(selectableVideoModels(path,"image")).toHaveLength(24);expect(selectableVideoModels(path,"text")).toHaveLength(19);
       expect(selectableVideoModels(path,"text")).not.toContain("lanta-2-1");
       expect(selectableVideoModels(path,"image")).not.toContain("sora-2");

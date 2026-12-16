@@ -4,8 +4,8 @@ import {createElement,useEffect,useRef,useState,type ReactNode} from "react";
 import {ChevronLeft,ChevronRight,ChevronDown,Pause,Play} from "lucide-react";
 import type {AdditionalVideoModelPath} from "@/lib/platform-generator-data";
 import {localizePath,type Locale} from "@/lib/i18n";
-import {additionalVideoModelContent,type AdditionalContentNode,type AdditionalContentSection} from "@/lib/platform-video-model-additional-content-data";
-import {additionalVideoModelPages} from "@/lib/platform-video-model-additional-data";
+import type {AdditionalContentNode,AdditionalContentSection} from "@/lib/platform-video-model-additional-content-data";
+import type {VideoModelPageInfo} from "@/lib/platform-video-model-data";
 import {additionalMedia,vheerExamples} from "@/lib/platform-video-model-additional-media";
 import {HomepageVideo} from "./platform-homepage-media";
 
@@ -72,9 +72,9 @@ function AdditionalSection({section,locale,settings}:{section:AdditionalContentS
   </div>;
 }
 
-function AdditionalFaq({path,locale}:{path:AdditionalVideoModelPath;locale:Locale}){
-  const [open,setOpen]=useState<number[]>([]),page=additionalVideoModelPages[path];
+function AdditionalFaq({page,locale}:{page:VideoModelPageInfo;locale:Locale}){
+  const [open,setOpen]=useState<number[]>([]);
   return <section className="platform-video-model-faq" aria-labelledby={`${page.catalogId}-faq-title`}><h2 id={`${page.catalogId}-faq-title`}>{locale==='zh-CN'?'常见问题':`${page.title.en} FAQ`}</h2>{page.faq.map((item,index)=><article key={item.question.en}><h3><button type="button" aria-expanded={open.includes(index)} aria-controls={`${page.catalogId}-faq-${index}`} onClick={()=>setOpen(items=>items.includes(index)?items.filter(i=>i!==index):[...items,index])}>{item.question[locale]}<ChevronDown size={18}/></button></h3>{open.includes(index)&&<p id={`${page.catalogId}-faq-${index}`}>{item.answer[locale]}</p>}</article>)}</section>;
 }
-export function AdditionalVideoModelHero({path,locale,settings}:{path:AdditionalVideoModelPath;locale:Locale;settings?:ReactNode}){return <AdditionalSection section={additionalVideoModelContent[path][locale][0]} locale={locale} settings={settings}/>;}
-export function AdditionalVideoModelBody({path,locale}:{path:AdditionalVideoModelPath;locale:Locale}){const sections=additionalVideoModelContent[path][locale].filter(s=>s.index>0),footer=sections.at(-1);return <div className="platform-video-add-content">{sections.filter(s=>s!==footer).map(section=><AdditionalSection key={section.index} section={section} locale={locale}/>)}<AdditionalFaq path={path} locale={locale}/>{footer&&<AdditionalSection section={footer} locale={locale}/>}</div>;}
+export function AdditionalVideoModelHero({section,locale,settings}:{section:AdditionalContentSection;locale:Locale;settings?:ReactNode}){return <AdditionalSection section={section} locale={locale} settings={settings}/>;}
+export function AdditionalVideoModelBody({page,sections,locale}:{page:VideoModelPageInfo;sections:AdditionalContentSection[];locale:Locale}){const body=sections.filter(s=>s.index>0),footer=body.at(-1);return <div className="platform-video-add-content">{body.filter(s=>s!==footer).map(section=><AdditionalSection key={section.index} section={section} locale={locale}/>)}<AdditionalFaq page={page} locale={locale}/>{footer&&<AdditionalSection section={footer} locale={locale}/>}</div>;}

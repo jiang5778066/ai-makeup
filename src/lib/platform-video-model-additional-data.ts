@@ -1,4 +1,5 @@
-import type { AdditionalVideoModelPath, GeneratorMode } from "./platform-generator-data";
+import { additionalModelDefaults } from "./platform-video-model-parameters";
+import type { AdditionalVideoModelPath } from "./platform-generator-data";
 import type { VideoModelPage } from "./platform-video-model-data";
 
 // 只保存五页身份、固定参照与核定初值，不新增provider或会话。
@@ -6,7 +7,7 @@ export const additionalVideoModelPages = {
   "/ai-video-models/grok-imagine": {
     "path": "/ai-video-models/grok-imagine",
     "catalogId": "grok-imagine",
-    "defaultModel": "grok-imagine",
+    "defaultModel": additionalModelDefaults["/ai-video-models/grok-imagine"],
     "title": {
       "en": "Grok Imagine AI Video Generator",
       "zh-CN": "Grok Imagine AI 视频生成器"
@@ -217,7 +218,7 @@ export const additionalVideoModelPages = {
   "/ai-video-models/mindvideo-ai": {
     "path": "/ai-video-models/mindvideo-ai",
     "catalogId": "mindvideo-ai",
-    "defaultModel": "wan-3-0",
+    "defaultModel": additionalModelDefaults["/ai-video-models/mindvideo-ai"],
     "title": {
       "en": "Create Videos with MindVideo AI",
       "zh-CN": "使用 MindVideo AI 创建视频"
@@ -454,7 +455,7 @@ export const additionalVideoModelPages = {
   "/ai-video-models/sora-2": {
     "path": "/ai-video-models/sora-2",
     "catalogId": "sora-2",
-    "defaultModel": "",
+    "defaultModel": additionalModelDefaults["/ai-video-models/sora-2"],
     "title": {
       "en": "Sora 2: The Future of AI Video Generation",
       "zh-CN": "Sora 2：AI 视频生成的未来"
@@ -675,7 +676,7 @@ export const additionalVideoModelPages = {
   "/ai-video-models/veo-3": {
     "path": "/ai-video-models/veo-3",
     "catalogId": "veo-3",
-    "defaultModel": "veo-3-1-fast",
+    "defaultModel": additionalModelDefaults["/ai-video-models/veo-3"],
     "title": {
       "en": "Veo 3.1 Fast AI Video Generator",
       "zh-CN": "Veo 3.1 Fast AI 视频生成器"
@@ -818,7 +819,7 @@ export const additionalVideoModelPages = {
   "/ai-video-models/vheer": {
     "path": "/ai-video-models/vheer",
     "catalogId": "vheer",
-    "defaultModel": "lanta-2-1",
+    "defaultModel": additionalModelDefaults["/ai-video-models/vheer"],
     "title": {
       "en": "Vheer AI Video Generator",
       "zh-CN": "Vheer AI 视频生成器"
@@ -1007,57 +1008,5 @@ export const additionalVideoModelPages = {
     ]
   }
 } satisfies Record<AdditionalVideoModelPath, VideoModelPage>;
-export const additionalVideoModelPaths = Object.keys(additionalVideoModelPages) as AdditionalVideoModelPath[];
-export function isAdditionalVideoModelPath(path: string): path is AdditionalVideoModelPath { return Object.hasOwn(additionalVideoModelPages, path); }
-export const additionalSelectableModels: Record<GeneratorMode, string[]> = {
-  "image": [
-    "lanta-2-1",
-    "wan-2-2-spicy",
-    "grok-imagine-video-1-5",
-    "minimax-h3",
-    "wan-3-0",
-    "wan-3-0-pro",
-    "wan-3-0-prime",
-    "wan-3-0-prime-pro",
-    "wan-2-7-spicy",
-    "wan-2-7",
-    "wan-2-6",
-    "wan-2-5",
-    "wan-2-2",
-    "seedance-2-0-fast",
-    "seedance-2-0",
-    "happy-horse-1-1",
-    "happy-horse-1-0",
-    "grok-imagine",
-    "kling-3-0",
-    "kling-4-0",
-    "kling-2-6",
-    "kling-2-5-turbo",
-    "veo-3-1-fast",
-    "veo-3-1"
-  ],
-  "text": [
-    "wan-3-0",
-    "wan-3-0-pro",
-    "wan-3-0-prime",
-    "wan-3-0-prime-pro",
-    "minimax-h3",
-    "wan-2-7",
-    "wan-2-6",
-    "wan-2-5",
-    "happy-horse-1-1",
-    "happy-horse-1-0",
-    "grok-imagine",
-    "seedance-2-0-fast",
-    "seedance-2-0",
-    "kling-4-0",
-    "kling-2-6",
-    "kling-2-5-turbo",
-    "veo-3-1-fast",
-    "veo-3-1",
-    "wan-2-2"
-  ]
-};
-export function additionalDefaultModel(path: AdditionalVideoModelPath, mode: GeneratorMode): string {
-  return path === "/ai-video-models/vheer" && mode === "text" ? "veo-3-1-fast" : additionalVideoModelPages[path].defaultModel;
-}
+
+export { additionalVideoModelPaths, isAdditionalVideoModelPath, additionalDefaultModel, additionalSelectableModels } from "./platform-video-model-parameters";

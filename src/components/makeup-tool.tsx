@@ -4,7 +4,7 @@ import { Download, ImagePlus, RefreshCw, ShieldCheck, WandSparkles, X } from "lu
 import Link from "next/link";
 import Image from "next/image";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
-import type { Locale } from "@/lib/i18n";
+import { localizePath, type Locale } from "@/lib/i18n";
 import type { MakeupStyle } from "@/lib/content";
 import { currentToolPath, navigateToLogin, subscribeToLocation } from "@/lib/auth-return";
 import { consumeMakeupDraft, readMakeupDraft, saveMakeupDraft, type MakeupDraft } from "@/lib/makeup-draft";
@@ -22,8 +22,11 @@ function t(locale: Locale, en: string, zh: string) {
 export function MakeupTool({
   locale,
   styles,
-  cta
-}: Readonly<{ locale: Locale; styles: MakeupStyle[]; cta: string }>) {
+  cta,
+  generationEnabled
+}: Readonly<{ locale: Locale; styles: MakeupStyle[]; cta: string; generationEnabled: boolean }>) {
+  const [serviceClosed, setServiceClosed] = useState<"before-upload" | "after-upload" | null>(null);
+  const canGenerate = generationEnabled && !serviceClosed;
   const [styleId, setStyleId] = useState(styles[0]?.id ?? "natural");
   const [intensity, setIntensity] = useState(62);
   const [consent, setConsent] = useState(false);
@@ -55,7 +58,7 @@ export function MakeupTool({
   useEffect(() => () => { editingRef.current++; submitControllerRef.current?.abort(); }, []);
   useEffect(() => () => { if (previewUrl) URL.revokeObjectURL(previewUrl); }, [previewUrl]);
   useEffect(() => {
-    if (!path) return;
+    if (!path || !canGenerate) return;
     let cancelled = false;
     const revision = ++editingRef.current;
     const isCurrent = () => !cancelled && editingRef.current === revision;
@@ -78,7 +81,7 @@ export function MakeupTool({
       setDraftNotice(t(locale, "Could not read the photo draft. Retry restoration or select a photo again.", "无法读取照片草稿，可重试恢复或重新选图。"));
     });
     return () => { cancelled = true; };
-  }, [path, restoreAttempt, locale, styles]);
+  }, [canGenerate, path, restoreAttempt, locale, styles]);
 
   async function photoLoaded() {
     const draft = pendingDraftRef.current;
@@ -169,7 +172,7 @@ export function MakeupTool({
   }
 
   async function generate() {
-    if (submittingRef.current || isBusy || restoring || hasPending || uncertain || !file || !consent) return;
+    if (!canGenerate || submittingRef.current || isBusy || restoring || hasPending || uncertain || !file || !consent) return;
     submittingRef.current = true;
     setErrorMessage(null); setDownloadError(null); setUploading(true);
     const controller = new AbortController(); submitControllerRef.current = controller;
@@ -191,7 +194,8 @@ export function MakeupTool({
       if (response.status === 401) { submitted = false; await loginWithDraft(); return; }
       if (!response.ok) {
         if (response.status === 503 && (await response.json().catch(() => null))?.code === "generation_disabled") {
-          throw new Error("generation_disabled");
+          setServiceClosed("after-upload");
+          return;
         }
         if (response.status >= 500) throw new Error("uncertain_submission");
         submitted = false;
@@ -202,10 +206,8 @@ export function MakeupTool({
       const selected = styles.find((style) => style.id === styleId) ?? styles[0];
       query.start({ version: 1, generationId, tool: "full_face", path, createdAt: Date.now(), style: { id: selected.id, name: selected.name, description: selected.description } });
     } catch (error) {
-      if (error instanceof Error && error.message === "generation_disabled") {
-        setErrorMessage(t(locale, "Makeup generation is currently unavailable.", "美妆生成暂未开放。"));
-      }
-      else if (submitted) setUncertain(true);
+      if (submitted) setUncertain(true);
+      else if (error instanceof Error && error.message === "generation_disabled") setServiceClosed("before-upload");
       else if (error instanceof Error && error.message === "auth_required") await loginWithDraft();
       else if (!controller.signal.aborted) setErrorMessage(t(locale, "Could not check your balance or upload the photo. Please try again.", "余额检查或照片上传失败，请稍后重试。"));
       else setErrorMessage(t(locale, "The request was cancelled or timed out. Please try again.", "请求已取消或超时，请稍后重试。"));
@@ -244,70 +246,90 @@ export function MakeupTool({
   const buttonLabel = uploading ? t(locale, "Uploading...", "上传中...")
     : query.phase === "querying" ? t(locale, "Generating...", "生成中...")
     : query.session ? t(locale, "Generate new result · 1 credit", "生成新结果 · 1 credit") : cta;
+  const selectedStyle = styles.find((style) => style.id === styleId);
   const queryMessage = generationMessage(locale, query.phase, query.reason);
 
   return (
     <div className="tool-card" id="try">
       <div className="makeup-controls">
-        <h2 className="tool-section-title">{t(locale, "Upload photo", "上传图片")}</h2>
-        <div
-          className="upload-zone"
-          aria-label={t(locale, "Selfie upload area", "上传自拍区域")}
-          onDragOver={(event) => event.preventDefault()}
-          onDrop={handleDrop}
-          onClick={() => { if (!isBusy) fileInputRef.current?.click(); }}
-          role="button"
-          aria-disabled={isBusy}
-          tabIndex={0}
-          onKeyDown={(event) => {
-            if (event.target !== event.currentTarget) return;
-            if (!isBusy && (event.key === "Enter" || event.key === " ")) {
-              event.preventDefault();
-              fileInputRef.current?.click();
-            }
-          }}
-        >
-          {previewUrl ? (
-            <div style={{ position: "relative", width: "100%" }}>
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img
-                src={previewUrl}
-                onLoad={() => void photoLoaded()}
-                onError={photoLoadFailed}
-                alt={t(locale, "Selected selfie preview", "已选择的自拍预览")}
-                style={{ width: "100%", maxHeight: 320, objectFit: "cover", borderRadius: 6 }}
-              />
-              <button
-                type="button"
-                className="ghost-button"
-                onClick={(event) => {
-                  if (isBusy) return;
-                  event.stopPropagation();
-                  clearFile();
-                }}
-                style={{ position: "absolute", top: 8, right: 8 }}
+        {canGenerate ? (
+          <>
+            <h2 className="tool-section-title">{t(locale, "Upload photo", "上传图片")}</h2>
+            <div
+              className="upload-zone"
+              aria-label={t(locale, "Selfie upload area", "上传自拍区域")}
+              onDragOver={(event) => event.preventDefault()}
+              onDrop={handleDrop}
+              onClick={() => { if (!isBusy) fileInputRef.current?.click(); }}
+              role="button"
+              aria-disabled={isBusy}
+              tabIndex={0}
+              onKeyDown={(event) => {
+                if (event.target !== event.currentTarget) return;
+                if (!isBusy && (event.key === "Enter" || event.key === " ")) {
+                  event.preventDefault();
+                  fileInputRef.current?.click();
+                }
+              }}
+            >
+              {previewUrl ? (
+                <div style={{ position: "relative", width: "100%" }}>
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    src={previewUrl}
+                    onLoad={() => void photoLoaded()}
+                    onError={photoLoadFailed}
+                    alt={t(locale, "Selected selfie preview", "已选择的自拍预览")}
+                    style={{ width: "100%", maxHeight: 320, objectFit: "cover", borderRadius: 6 }}
+                  />
+                  <button
+                    type="button"
+                    className="ghost-button"
+                    onClick={(event) => {
+                      if (isBusy) return;
+                      event.stopPropagation();
+                      clearFile();
+                    }}
+                    style={{ position: "absolute", top: 8, right: 8 }}
+                    disabled={isBusy}
+                    aria-label={t(locale, "Remove image", "移除图片")}
+                  >
+                    <X size={16} aria-hidden="true" />
+                  </button>
+                </div>
+              ) : (
+                <div>
+                  <ImagePlus size={34} aria-hidden="true" />
+                  <strong>{t(locale, "Upload a clear front-facing selfie", "上传一张清晰正脸自拍")}</strong>
+                  <span>{t(locale, "JPG, PNG, or WebP up to 12MB", "JPG、PNG 或 WebP，最多 12MB")}</span>
+                </div>
+              )}
+              <input
+                ref={fileInputRef}
+                type="file"
                 disabled={isBusy}
-                aria-label={t(locale, "Remove image", "移除图片")}
-              >
-                <X size={16} aria-hidden="true" />
-              </button>
+                accept={ALLOWED_MIME.join(",")}
+                style={{ display: "none" }}
+                onChange={(event) => pickFile(event.target.files?.[0] ?? null)}
+              />
             </div>
-          ) : (
-            <div>
-              <ImagePlus size={34} aria-hidden="true" />
-              <strong>{t(locale, "Upload a clear front-facing selfie", "上传一张清晰正脸自拍")}</strong>
-              <span>{t(locale, "JPG, PNG, or WebP up to 12MB", "JPG、PNG 或 WebP，最多 12MB")}</span>
-            </div>
-          )}
-          <input
-            ref={fileInputRef}
-            type="file"
-            disabled={isBusy}
-            accept={ALLOWED_MIME.join(",")}
-            style={{ display: "none" }}
-            onChange={(event) => pickFile(event.target.files?.[0] ?? null)}
-          />
-        </div>
+          </>
+        ) : (
+          <>
+            <p className="tool-note" role="status">
+              {serviceClosed === "after-upload"
+                ? t(locale, "Full-face generation is temporarily unavailable. Your photo was already uploaded. No task was created or credits used.", "全脸生成暂未开放。照片已上传，本次未创建任务，未扣积分。")
+                : t(locale, "Full-face generation is temporarily unavailable. You can still explore styles and try makeup locally.", "全脸生成暂未开放。你仍可浏览风格，或在本机实时试妆。")}
+            </p>
+            {serviceClosed && previewUrl && (
+              <Image src={previewUrl} alt={t(locale, "Selected selfie preview", "已选择的自拍预览")} width={240} height={320} unoptimized
+                style={{ maxWidth: "100%", height: "auto" }} />
+            )}
+            <Link className="button" href={localizePath("/virtual-makeup-try-on", locale) + "#try"}>
+              {t(locale, "Try makeup on this device", "在本机实时试妆")}
+            </Link>
+          </>
+        )}
 
         <h2 className="tool-section-title">{t(locale, "Choose a style", "选择风格")}</h2>
         <p className="template-asset-note">{t(locale, "AI-generated style illustrations, not actual try-on results.", "AI 虚拟人物妆容示意，非真实试妆效果。")}</p>
@@ -328,52 +350,56 @@ export function MakeupTool({
           ))}
         </div>
 
-        <label className="slider-row">
-          <span>
-            {t(locale, "Makeup intensity", "妆容强度")} · {intensity}%
-          </span>
-          <input
-            min="20"
-            max="100"
-            value={intensity}
-            type="range"
-            onChange={(event) => setIntensity(Number(event.target.value))}
-            disabled={isBusy}
-          />
-        </label>
+        {canGenerate ? (
+          <>
+            <label className="slider-row">
+              <span>
+                {t(locale, "Makeup intensity", "妆容强度")} · {intensity}%
+              </span>
+              <input
+                min="20"
+                max="100"
+                value={intensity}
+                type="range"
+                onChange={(event) => setIntensity(Number(event.target.value))}
+                disabled={isBusy}
+              />
+            </label>
 
-        <label className="privacy-consent">
-          <input
-            type="checkbox"
-            disabled={isBusy}
-            checked={consent}
-            onChange={(event) => setConsent(event.target.checked)}
-            required
-            style={{ marginTop: 4 }}
-          />
-          <span>
-            {t(
-              locale,
-              "I agree to processing of my photo for makeup generation, and confirm I am 18 or older.",
-              "我同意上传照片用于妆容生成，并确认本人已年满 18 岁。"
-            )}
-          </span>
-        </label>
+            <label className="privacy-consent">
+              <input
+                type="checkbox"
+                disabled={isBusy}
+                checked={consent}
+                onChange={(event) => setConsent(event.target.checked)}
+                required
+                style={{ marginTop: 4 }}
+              />
+              <span>
+                {t(
+                  locale,
+                  "I agree to processing of my photo for makeup generation, and confirm I am 18 or older.",
+                  "我同意上传照片用于妆容生成，并确认本人已年满 18 岁。"
+                )}
+              </span>
+            </label>
 
-        <button
-          className="button generate-button"
-          type="button"
-          onClick={() => { if (!query.session || query.reset()) void generate(); }}
-          disabled={isBusy || restoring || hasPending || uncertain || !file || !consent || restoreFailed || restoring}
-        >
-          {isBusy ? <RefreshCw size={17} aria-hidden="true" /> : <WandSparkles size={17} aria-hidden="true" />}
-          {buttonLabel}
-        </button>
+            <button
+              className="button generate-button"
+              type="button"
+              onClick={() => { if (!query.session || query.reset()) void generate(); }}
+              disabled={isBusy || restoring || hasPending || uncertain || !file || !consent || restoreFailed}
+            >
+              {isBusy ? <RefreshCw size={17} aria-hidden="true" /> : <WandSparkles size={17} aria-hidden="true" />}
+              {buttonLabel}
+            </button>
+          </>
+        ) : null}
 
         {hasPending ? <div className="generation-actions">
           {query.phase === "auth" ? <button className="ghost-button" type="button" onClick={() => void loginWithDraft()}>{t(locale, "Sign in to continue", "登录继续")}</button>
             : <button className="ghost-button" type="button" onClick={query.resume}>{t(locale, "Continue checking original task", "继续查询原任务")}</button>}
-          <button className="text-button" type="button" onClick={() => { if (query.reset()) setErrorMessage(null); }}>{t(locale, "Choose a new generation · credit rules apply", "选择新生成 · 沿用额度规则")}</button>
+          {canGenerate && <button className="text-button" type="button" onClick={() => { if (query.reset()) setErrorMessage(null); }}>{t(locale, "Choose a new generation · credit rules apply", "选择新生成 · 沿用额度规则")}</button>}
         </div> : null}
         {queryMessage ? <p className="tool-error" role="alert">{queryMessage}</p> : null}
         {query.session ? <p className="tool-note">{t(locale, "Original task", "原任务")}：{query.session.generationId}</p> : null}
@@ -385,14 +411,14 @@ export function MakeupTool({
         </div> : null}
         {draftNotice ? <p className="tool-note" role="status">{draftNotice}</p> : null}
         {restoreFailed ? <button className="ghost-button" type="button" onClick={() => { editingRef.current++; setRestoreAttempt((value) => value + 1); }}>{t(locale, "Retry draft restoration", "重试恢复草稿")}</button> : null}
-        <p className="tool-note">
+        {canGenerate && <p className="tool-note">
           <ShieldCheck size={16} aria-hidden="true" style={{ verticalAlign: "-3px", marginRight: 6 }} />
           {t(
             locale,
             "Privacy note: photos are only used for this result and can be configured to expire after processing.",
             "隐私提示：图片仅用于生成当前结果，可配置为处理后自动删除。"
           )}
-        </p>
+        </p>}
 
         {errorMessage ? (
           <p className="tool-error" role="alert">{errorMessage}</p>
@@ -439,6 +465,14 @@ export function MakeupTool({
                 {isDownloading ? t(locale, "Downloading...", "下载中...") : t(locale, "Download preview", "下载预览图")}
               </button>
             ) : null}
+          </div>
+        ) : !canGenerate && selectedStyle ? (
+          <div className="makeup-result-empty">
+            <Image src={`/images/makeup-demo/${selectedStyle.id}.webp`} width={240} height={360}
+              style={{ maxWidth: "100%", height: "auto", borderRadius: 12 }}
+              alt={t(locale, `${selectedStyle.name} style illustration`, `${selectedStyle.name}妆容示意`)} />
+            <h2>{selectedStyle.name}</h2>
+            <p>{selectedStyle.description}</p>
           </div>
         ) : (
           <div className="makeup-result-empty">

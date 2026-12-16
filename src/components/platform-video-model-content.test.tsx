@@ -3,18 +3,25 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { PlatformVideoModelContent } from "./platform-video-model-content";
 import { videoModelPages, coreVideoModelPaths } from "@/lib/platform-video-model-data";
 import { VideoModelReferenceBody } from "./platform-video-model-sections";
+import { videoModelContent } from "@/lib/platform-video-model-content-data";
 
 vi.mock("./platform-homepage-media", () => ({
   HomepageVideo: ({ poster }: { poster: string }) => <span role="img" aria-label="公开参照视频海报" data-poster={poster} />,
 }));
 
 afterEach(cleanup);
+function BodyForTest({path,locale,footer=false}:{path: keyof typeof videoModelContent; locale:"en"|"zh-CN"; footer?:boolean}) {
+  return <VideoModelReferenceBody sections={videoModelContent[path][locale]} locale={locale} footer={footer}/>;
+}
+function ContentForTest({page,locale}:{page:typeof videoModelPages[keyof typeof videoModelPages];locale:"en"|"zh-CN"}) {
+  return <PlatformVideoModelContent page={page} locale={locale} additional={false} sections={videoModelContent[page.path as keyof typeof videoModelContent][locale]}/>;
+}
 
 describe("C2c视频模型专页正文与FAQ", () => {
   it("实际Seedance评分SVG保留文本字号且不输出非法React属性", () => {
     const errors = vi.spyOn(console, "error");
     try {
-      render(<VideoModelReferenceBody path="/ai-video-models/seedance-2-0" locale="en" />);
+      render(<BodyForTest path="/ai-video-models/seedance-2-0" locale="en" />);
       const chart = [...document.querySelectorAll('svg[data-video-model-chart]')];
       expect(chart).toHaveLength(2);
       for (const svg of chart) {
@@ -48,7 +55,7 @@ describe("C2c视频模型专页正文与FAQ", () => {
     for (const path of coreVideoModelPaths) {
       const page = videoModelPages[path];
       for (const locale of ["en", "zh-CN"] as const) {
-        const view = render(<PlatformVideoModelContent page={page} locale={locale} />);
+        const view = render(<ContentForTest page={page} locale={locale} />);
         const faq = document.querySelector<HTMLElement>(".platform-video-model-faq")!;
         expect(within(faq).getAllByRole("button")).toHaveLength(page.faq.length);
         const item = page.faq[0];
@@ -67,7 +74,7 @@ describe("C2c视频模型专页正文与FAQ", () => {
     expect(coreVideoModelPaths).toHaveLength(4);
     for (const path of coreVideoModelPaths) {
       const page = videoModelPages[path];
-      render(<PlatformVideoModelContent page={page} locale="en" />);
+      render(<ContentForTest page={page} locale="en" />);
       const faq = document.querySelector<HTMLElement>(".platform-video-model-faq")!;
       const triggers = within(faq).getAllByRole("button");
       fireEvent.click(triggers[0]);
@@ -89,12 +96,12 @@ describe("C2c视频模型专页正文与FAQ", () => {
     const kling = videoModelPages["/ai-video-models/kling-3-0"];
     const horse = videoModelPages["/ai-video-models/happy-horse-1-0"];
     const seedance = videoModelPages["/ai-video-models/seedance-2-0"];
-    render(<PlatformVideoModelContent page={kling} locale="en"/>);
+    render(<ContentForTest page={kling} locale="en" />);
     expect(document.querySelectorAll('[data-video-model-rail] .platform-video-model-reference-video')).toHaveLength(5);
     expect(document.querySelectorAll('[data-reference-section="5"] .platform-video-model-reference-video')).toHaveLength(6);
     expect(within(document.querySelector('[data-reference-section="5"]') as HTMLElement).getAllByRole("link",{name:/Try Kling 3.0/})).toHaveLength(6);
     cleanup();
-    render(<PlatformVideoModelContent page={seedance} locale="en"/>);
+    render(<ContentForTest page={seedance} locale="en" />);
     expect(screen.getAllByRole("button",{name:/Copy example/})).toHaveLength(5);
     expect(document.querySelectorAll('[data-video-model-rail] .platform-video-model-reference-video')).toHaveLength(6);
     expect(document.querySelectorAll('[data-reference-section="4"] .platform-video-model-reference-video')).toHaveLength(3);
@@ -102,7 +109,7 @@ describe("C2c视频模型专页正文与FAQ", () => {
     expect(document.querySelectorAll('[data-reference-section="6"] [data-video-model-chart]')).toHaveLength(2);
     expect(document.querySelector('[data-reference-section="5"] pre')?.textContent).toContain("[camera movement]");
     cleanup();
-    render(<PlatformVideoModelContent page={horse} locale="en"/>);
+    render(<ContentForTest page={horse} locale="en" />);
     expect(screen.getAllByRole("tab")).toHaveLength(5);
     expect(screen.getByRole("tabpanel").textContent).toContain("Social Media");
     fireEvent.click(screen.getByRole("tab",{name:"Character"}));
@@ -113,7 +120,7 @@ describe("C2c视频模型专页正文与FAQ", () => {
 
   it("完整保留Kling AI提示词示例、双CTA和模型功能结构",()=>{
     const page=videoModelPages["/ai-video-models/kling-ai"];
-    render(<PlatformVideoModelContent page={page} locale="en"/>);
+    render(<ContentForTest page={page} locale="en" />);
     expect(document.querySelector('[data-reference-section="3"]')?.textContent).toContain("Clip and audio options");
     expect(document.querySelector('[data-reference-section="3"]')?.textContent).toContain("Style consistency");
     expect(document.querySelectorAll('[data-reference-section="5"] pre').length).toBe(1);
@@ -123,7 +130,7 @@ describe("C2c视频模型专页正文与FAQ", () => {
 
   it("明确标示公开素材归属与生成未开放状态", () => {
     const page = videoModelPages["/ai-video-models/seedance-2-0"];
-    render(<PlatformVideoModelContent page={page} locale="zh-CN" />);
+    render(<ContentForTest page={page} locale="zh-CN" />);
     expect(screen.getAllByText(/本区为 Lanta AI 公开参照/).length).toBeGreaterThan(0);
     expect(screen.getAllByText(/示例不是本站生成结果/).length).toBeGreaterThan(0);
   });
@@ -142,7 +149,7 @@ describe("C2c视频模型专页正文与FAQ", () => {
 
   it("正文保留固定原件中的模板步骤、比较行和逐段外部来源说明", () => {
     const seedance = videoModelPages["/ai-video-models/seedance-2-0"];
-    render(<PlatformVideoModelContent page={seedance} locale="en" />);
+    render(<ContentForTest page={seedance} locale="en" />);
     expect(screen.getAllByText(/Template 5: Audio Reference & Lip Sync/)).toHaveLength(1);
     expect(document.querySelectorAll("table tbody tr")).toHaveLength(5);
     expect(screen.getByRole("cell", { name: "Edge Stability" })).toBeInTheDocument();
@@ -153,7 +160,7 @@ describe("C2c视频模型专页正文与FAQ", () => {
   it("复制固定完整例文，失败时提供可见反馈而不假报成功", async () => {
     const writeText = vi.fn().mockResolvedValue(undefined);
     Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText } });
-    render(<PlatformVideoModelContent page={videoModelPages["/ai-video-models/seedance-2-0"]} locale="en" />);
+    render(<ContentForTest page={videoModelPages["/ai-video-models/seedance-2-0"]} locale="en" />);
     const button = screen.getByRole("button", { name: /^Copy example 5 Create an 8-second/ });
     fireEvent.click(button);
     await waitFor(() => expect(button).toHaveTextContent("Copied"));
@@ -164,14 +171,14 @@ describe("C2c视频模型专页正文与FAQ", () => {
   });
 
   it("Horse键盘选择切换对应面板，轮播按钮仅滚动自己的轨道", () => {
-    render(<PlatformVideoModelContent page={videoModelPages["/ai-video-models/happy-horse-1-0"]} locale="en" />);
+    render(<ContentForTest page={videoModelPages["/ai-video-models/happy-horse-1-0"]} locale="en" />);
     const first = screen.getByRole("tab", { name: "Social Media" });
     fireEvent.keyDown(first, { key: "End" });
     expect(screen.getByRole("tab", { name: "Cinematic" })).toHaveAttribute("aria-selected", "true");
     expect(screen.getByRole("tabpanel")).toHaveTextContent("Cinematic");
     expect(screen.getByRole("tab", { name: "Cinematic" })).toHaveFocus();
     cleanup();
-    render(<PlatformVideoModelContent page={videoModelPages["/ai-video-models/kling-3-0"]} locale="en" />);
+    render(<ContentForTest page={videoModelPages["/ai-video-models/kling-3-0"]} locale="en" />);
     const rail = document.querySelector<HTMLElement>('[data-video-model-rail]')!;
     const scroll = vi.fn();
     rail.scrollBy = scroll;

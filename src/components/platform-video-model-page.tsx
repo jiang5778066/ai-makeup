@@ -5,31 +5,33 @@ import type { Locale } from "@/lib/i18n";
 import { localizePath } from "@/lib/i18n";
 import { generatorModel, type GeneratorState } from "@/lib/platform-generator-parameters";
 import { generatorSessions } from "@/lib/platform-generator-session";
-import { describeVideoModelIssues, initializeVideoModel, normalizeVideoModelState, videoModelPages, videoModelSelectionKey } from "@/lib/platform-video-model-data";
-import {isAdditionalVideoModelPath} from "@/lib/platform-video-model-additional-data";
+import { describeVideoModelIssues, initializeVideoModel, normalizeVideoModelState, videoModelSelectionKey } from "@/lib/platform-video-model-parameters";
 import {AdditionalVideoModelHero} from "./platform-video-model-additional-content";
 import {PlatformVideoModelUnselectedForm} from "./platform-video-model-unselected-form";
 import type { VideoModelPath } from "@/lib/platform-generator-data";
+import type { VideoModelPageInfo } from "@/lib/platform-video-model-data";
+import type { VideoReferenceSection } from "@/lib/platform-video-model-content-data";
+import type { AdditionalContentSection } from "@/lib/platform-video-model-additional-content-data";
 import { PlatformVideoGeneratorForm } from "./platform-video-generator-form";
 import { PlatformVideoModelContent } from "./platform-video-model-content";
 import { VideoModelReferenceHero } from "./platform-video-model-sections";
 import { SiteShell } from "./site-shell";
 import { usePlatformUrl } from "./use-platform-url";
 
-type Props = { path: VideoModelPath; locale: Locale; initialQuery?: string };
+type PageContentSection = VideoReferenceSection | AdditionalContentSection;
+type Props = { path: VideoModelPath; locale: Locale; initialQuery?: string; page: VideoModelPageInfo; additional: boolean; sections: PageContentSection[] };
 
-function ActiveVideoModelPage({ path, locale, initialQuery = "" }: Props) {
+function ActiveVideoModelPage({ path, locale, initialQuery = "", page, additional, sections }: Props) {
   const serverPath = `${localizePath(path, locale)}${initialQuery ? `?${initialQuery}` : ""}`;
   const url = usePlatformUrl(serverPath);
   const parsed = new URL(url, "https://local.invalid");
   const active = parsed.pathname === localizePath(path, locale);
   const query = parsed.search;
   const key = videoModelSelectionKey(path, query);
-  return <SelectionVideoModelPage key={key} path={path} locale={locale} initialQuery={query} active={active}/>;
+  return <SelectionVideoModelPage key={key} path={path} locale={locale} initialQuery={query} active={active} page={page} additional={additional} sections={sections}/>;
 }
 
-function SelectionVideoModelPage({ path, locale, initialQuery, active }: { path: VideoModelPath; locale: Locale; initialQuery: string; active: boolean }) {
-  const page = videoModelPages[path];
+function SelectionVideoModelPage({ path, locale, initialQuery, active, page, additional, sections }: { path: VideoModelPath; locale: Locale; initialQuery: string; active: boolean; page: VideoModelPageInfo; additional: boolean; sections: PageContentSection[] }) {
   const key = videoModelSelectionKey(path, initialQuery);
   const [initial] = useState(() => initializeVideoModel(path, initialQuery));
   const owner = useRef(0);
@@ -51,12 +53,12 @@ function SelectionVideoModelPage({ path, locale, initialQuery, active }: { path:
     </div>
     <aside className="platform-video-model-public-examples"><h2>{zhLabel(locale, "公开示例", "Public examples")}</h2><p>{zhLabel(locale, "下方为公开参照素材；本人的生成任务请在我的作品查看。", "These are public references. View your own generated tasks in My Creations.")}</p><div className="platform-video-model-history-empty">{zhLabel(locale,"公开示例区","Public examples area")}</div><a href="#video-model-examples">{zhLabel(locale,"浏览公开视频示例","Browse public video examples")}</a><p>{path==="/ai-video-models/grok-imagine"?zhLabel(locale,"来源参数与文件可先预览；本站视频能力以生成面板为准，确认报价后才提交。","Preview reference settings and files first. Site video availability is shown in the panel; tasks are submitted after quote confirmation."):zhLabel(locale, "文件仅在本机预览；生成不会上传、提交任务或扣除额度。", "Files stay on this device. Generation does not upload, submit tasks, or use credits.")}</p></aside>
   </section>;
-  return <SiteShell locale={locale} currentPath={path}><main className={`platform-video-model-page platform-video-model-page-${page.catalogId}${isAdditionalVideoModelPath(path)?" platform-video-model-additional":""}`} data-video-model-path={path} data-generation-availability={path==="/ai-video-models/grok-imagine"?"capabilities":"unavailable"}>
+  return <SiteShell locale={locale} currentPath={path}><main className={`platform-video-model-page platform-video-model-page-${page.catalogId}${additional?" platform-video-model-additional":""}`} data-video-model-path={path} data-generation-availability={path==="/ai-video-models/grok-imagine"?"capabilities":"unavailable"}>
     <nav className="platform-video-model-breadcrumb" aria-label={zhLabel(locale,"面包屑","Breadcrumb")}><a href={localizePath("/",locale)}>{zhLabel(locale,"首页","Home")}</a> / <a href={localizePath("/ai-video-models",locale)}>{zhLabel(locale,"视频模型","Video models")}</a> / {page.title[locale]}</nav>
-    {isAdditionalVideoModelPath(path)?<AdditionalVideoModelHero path={path} locale={locale} settings={settings}/>:<VideoModelReferenceHero path={path} locale={locale}/>}
+    {additional?<AdditionalVideoModelHero section={sections[0] as AdditionalContentSection} locale={locale} settings={settings}/>:<VideoModelReferenceHero section={sections[0] as VideoReferenceSection} locale={locale}/>}
     {path!=="/ai-video-models/vheer"&&settings}
     <div id="video-model-examples"/>
-    <PlatformVideoModelContent page={page} locale={locale}/>
+    <PlatformVideoModelContent page={page} locale={locale} additional={additional} sections={sections}/>
   </main></SiteShell>;
 }
 

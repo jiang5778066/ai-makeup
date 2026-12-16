@@ -16,7 +16,7 @@ import { PlatformWanModelPage } from "./platform-wan-model-page";
 import { wanTitle } from "@/lib/platform-wan-model-data";
 import { directoryContent } from "@/lib/platform-directory-data";
 import { videoModelPages } from "@/lib/platform-video-model-data";
-import { PlatformVideoModelPage } from "./platform-video-model-page";
+import { PlatformVideoModelRoute } from "./platform-video-model-route";
 import { rootGeneratorPages } from "@/lib/platform-root-generator-data";
 import { PlatformRootGeneratorPage } from "./platform-root-generator-page";
 import { templateGuide } from "@/lib/platform-template-guides";
@@ -86,7 +86,7 @@ export function PlatformRoutePage({ path, locale, searchParams = {} }: { path: s
   if (route?.kind === "dreamface") return <PlatformDreamfacePage locale={locale} initialQuery={platformSearchQuery(searchParams).toString()}/>;
   if (route?.kind === "workspace") return <PlatformWorkspacePage locale={locale} currentPath={path}/>;
   if (route?.kind === "root-generator") return <PlatformRootGeneratorPage key={route.path} path={route.path} locale={locale}/>;
-  if (route?.kind === "video-model") return <PlatformVideoModelPage path={route.path} locale={locale} initialQuery={platformSearchQuery(searchParams).toString()}/>;
+  if (route?.kind === "video-model") return <PlatformVideoModelRoute path={route.path} locale={locale} initialQuery={platformSearchQuery(searchParams).toString()}/>;
   if (route?.kind === "wan") return <PlatformWanModelPage path={route.path} locale={locale} initialQuery={platformSearchQuery(searchParams).toString()}/>;
   if (route?.kind === "generator") return <PlatformGeneratorPage path={route.path} locale={locale} initialQuery={platformSearchQuery(searchParams).toString()}/>;
   if (route?.kind === "directory") return <PlatformDirectoryPage path={route.path} locale={locale}/>;

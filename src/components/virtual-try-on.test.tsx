@@ -16,7 +16,7 @@ const config = { lipstick: { enabled: true, presetId: "rosewood", color: "#9d4b5
 async function flush() { await act(async () => {}); }
 async function advance(ms = 2000) { await flush(); await act(async () => { await vi.advanceTimersByTimeAsync(ms); }); }
 async function mountPhoto() {
-  const view = render(<VirtualTryOn locale="en" focusedPart="lipstick" />); await flush();
+  const view = render(<VirtualTryOn generationEnabled locale="en" focusedPart="lipstick" />); await flush();
   await act(async () => { fireEvent.change(view.container.querySelector('input[type="file"]')!, { target: { files: [new File(["synthetic image"], "source.png", { type: "image/png" })] } }); });
   fireEvent.click(screen.getByRole("checkbox", { name: /I am 18/ })); return view;
 }
@@ -85,14 +85,14 @@ describe("实时试妆（存储/模型/网络均为受控替身）", () => {
       : original(url, init));
     await mountPhoto();
     await generate();
-    expect(screen.getByRole("alert")).toHaveTextContent("Saving HD results is currently unavailable.");
-    expect(screen.getByRole("button", { name: /Create HD result/ })).toBeEnabled();
+    expect(screen.getByText(/HD generation is temporarily unavailable/)).toBeVisible();
+    expect(screen.queryByRole("button", { name: /Create HD result/ })).toBeNull();
     if (endpoint.endsWith("/sign")) {
       expect(vi.mocked(fetch).mock.calls.map(([url]) => url)).toEqual(["/api/credits/balance", endpoint, endpoint]);
     }
   });
   it("保留上传、摄像头和九个部位控件", async () => {
-    render(<VirtualTryOn locale="en" focusedPart="lipstick" />); await flush();
+    render(<VirtualTryOn generationEnabled locale="en" focusedPart="lipstick" />); await flush();
     expect(screen.getByRole("button", { name: "Upload photo" })).toBeInTheDocument(); expect(screen.getByRole("button", { name: "Live camera" })).toBeInTheDocument(); expect(screen.getAllByRole("tab")).toHaveLength(9);
   });
   it("401保存原照片与局部设置，完整next不丢查询和锚点", async () => {
@@ -109,7 +109,7 @@ describe("实时试妆（存储/模型/网络均为受控替身）", () => {
   it("StrictMode恢复设置不自动同意、开摄像头或导出，照片加载后才消费", async () => {
     autoImageLoad = false;
     vi.mocked(readMakeupDraft).mockResolvedValue({ kind: "ready", draft: { version: 1, id: "draft", tool: "virtual_try_on", path: "/virtual-makeup-try-on#try", at: Date.now(), source: new Blob(["synthetic"], { type: "image/png" }), config } });
-    render(<StrictMode><VirtualTryOn locale="en" /></StrictMode>); await flush();
+    render(<StrictMode><VirtualTryOn generationEnabled locale="en" /></StrictMode>); await flush();
     expect(screen.getByRole("slider")).toHaveValue("77"); expect(screen.getByRole("checkbox", { name: /I am 18/ })).not.toBeChecked(); expect(consumeMakeupDraft).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole("checkbox", { name: /I am 18/ }));
     expect(screen.getByRole("button", { name: "Create HD result · 1 credit" })).toBeDisabled();
@@ -126,7 +126,7 @@ describe("实时试妆（存储/模型/网络均为受控替身）", () => {
       if (stage === "模型等待失败") createModel.mockRejectedValueOnce(new Error("fallback_failed"));
     }
     vi.mocked(readMakeupDraft).mockResolvedValue({ kind: "ready", draft: { version: 1, id: "draft", tool: "virtual_try_on", path: "/virtual-makeup-try-on#try", at: Date.now(), source: new Blob(["old synthetic"], { type: "image/png" }), config } });
-    const view = render(<VirtualTryOn locale="en" />); await flush();
+    const view = render(<VirtualTryOn generationEnabled locale="en" />); await flush();
     const oldImage = images[0];
     if (stage !== "图片加载") await act(async () => { oldImage.onload?.(); });
     if (stage === "模型等待超时") await advance(9000);
@@ -155,7 +155,7 @@ describe("实时试妆（存储/模型/网络均为受控替身）", () => {
   it("照片加载失败仍保留唯一草稿，重试后恢复", async () => {
     autoImageLoad = false;
     vi.mocked(readMakeupDraft).mockResolvedValue({ kind: "ready", draft: { version: 1, id: "draft", tool: "virtual_try_on", path: "/virtual-makeup-try-on#try", at: Date.now(), source: new Blob(["synthetic"], { type: "image/png" }), config } });
-    render(<VirtualTryOn locale="en" />); await flush();
+    render(<VirtualTryOn generationEnabled locale="en" />); await flush();
     await act(async () => { images.at(-1)?.onerror?.(); });
     expect(consumeMakeupDraft).not.toHaveBeenCalled();
     autoImageLoad = true; await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Retry draft restoration" })); });
@@ -165,7 +165,7 @@ describe("实时试妆（存储/模型/网络均为受控替身）", () => {
     autoImageLoad = false;
     vi.mocked(readMakeupDraft).mockResolvedValue({ kind: "ready", draft: { version: 1, id: "draft", tool: "virtual_try_on", path: "/virtual-makeup-try-on#try", at: Date.now(), source: new Blob(["synthetic"], { type: "image/png" }), config } });
     vi.mocked(navigator.mediaDevices.getUserMedia).mockRejectedValue(new Error("denied"));
-    render(<VirtualTryOn locale="en" />); await flush();
+    render(<VirtualTryOn generationEnabled locale="en" />); await flush();
     await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Live camera" })); });
     await advance(10000);
     expect(screen.getByRole("alert")).toHaveTextContent("Camera permission was denied");
@@ -177,7 +177,7 @@ describe("实时试妆（存储/模型/网络均为受控替身）", () => {
   it("GPU及回退模型加载失败保留草稿，显式重试后恢复", async () => {
     createModel.mockRejectedValueOnce(new Error("gpu_failed")).mockRejectedValueOnce(new Error("cpu_failed"));
     vi.mocked(readMakeupDraft).mockResolvedValue({ kind: "ready", draft: { version: 1, id: "draft", tool: "virtual_try_on", path: "/virtual-makeup-try-on#try", at: Date.now(), source: new Blob(["synthetic"], { type: "image/png" }), config } });
-    render(<VirtualTryOn locale="en" />); await flush();
+    render(<VirtualTryOn generationEnabled locale="en" />); await flush();
     expect(createModel).toHaveBeenCalledTimes(2);
     expect(screen.getByText("Face model failed to load.")).toBeInTheDocument();
     expect(screen.getByRole("alert")).toHaveTextContent("Face detection could not start");
@@ -193,7 +193,7 @@ describe("实时试妆（存储/模型/网络均为受控替身）", () => {
     let failConsume!: (reason: Error) => void;
     vi.mocked(consumeMakeupDraft).mockReturnValue(new Promise((_resolve, reject) => { failConsume = reject; }));
     vi.mocked(readMakeupDraft).mockResolvedValue({ kind: "ready", draft: { version: 1, id: "draft", tool: "virtual_try_on", path: "/virtual-makeup-try-on#try", at: Date.now(), source: new Blob(["synthetic"], { type: "image/png" }), config } });
-    const view = render(<VirtualTryOn locale="en" />); await flush();
+    const view = render(<VirtualTryOn generationEnabled locale="en" />); await flush();
     expect(consumeMakeupDraft).toHaveBeenCalledOnce();
     await act(async () => { fireEvent.change(view.container.querySelector('input[type="file"]')!, { target: { files: [new File(["new"], "new.png", { type: "image/png" })] } }); });
     await act(async () => { failConsume(new Error("delete_failed")); });
@@ -203,7 +203,7 @@ describe("实时试妆（存储/模型/网络均为受控替身）", () => {
   });
   it("已知id重挂载仅GET，未认证不展示旧结果", async () => {
     saveGenerationSession({ version: 1, generationId: "virtual-task", tool: "virtual_try_on", path: "/virtual-makeup-try-on#try", createdAt: Date.now(), style: { id: "virtual-custom", name: "Custom makeup", description: "Lipstick 60%" } });
-    vi.mocked(fetch).mockResolvedValue({ ok: false, status: 401 } as Response); render(<VirtualTryOn locale="en" />); await advance();
+    vi.mocked(fetch).mockResolvedValue({ ok: false, status: 401 } as Response); render(<VirtualTryOn generationEnabled locale="en" />); await advance();
     expect(vi.mocked(fetch).mock.calls.map(([url]) => url)).toEqual(["/api/generations/virtual-task"]); expect(screen.queryByRole("button", { name: "Download HD result" })).not.toBeInTheDocument(); expect(screen.getByRole("button", { name: "Sign in to continue" })).toBeEnabled();
   });
   it("下载失败仅重试下载，切换设置仍显示原妆效", async () => {
@@ -244,4 +244,49 @@ it("仅眉色预览按需加载、无需登录；真正绘制后每种来源只�
   expect(track.mock.calls).toEqual([["photo"], ["sample"]]);
   expect(vi.mocked(fetch).mock.calls).toEqual([["/images/eyebrow/original.webp"]]);
   detect.mockReturnValue({faceLandmarks: [[{ x: 0.5, y: 0.5, z: 0 }]]});
+});
+
+it("高清生成关闭时保留本机试妆，无需勾选上传或查询余额", async () => {
+  const view = render(<VirtualTryOn generationEnabled={false} locale="zh-CN" />);
+  await flush();
+  await act(async () => {
+    fireEvent.change(view.container.querySelector('input[type="file"]')!, {
+      target: { files: [new File(["synthetic image"], "source.png", { type: "image/png" })] }
+    });
+  });
+  expect(detect).toHaveBeenCalled();
+  expect(screen.getAllByRole("tab")).toHaveLength(9);
+  expect(screen.getByText(/高清生成暂未开放/)).toBeVisible();
+  expect(screen.queryByRole("checkbox", { name: /年满/ })).toBeNull();
+  expect(screen.queryByRole("button", { name: /生成高清结果/ })).toBeNull();
+  expect(fetch).not.toHaveBeenCalled();
+});
+
+it("高清任务明确关闭时保留预览，不进入提交结果未知状态", async () => {
+  const original = vi.mocked(fetch).getMockImplementation()!;
+  vi.mocked(fetch).mockImplementation((url, init) => url === "/api/makeup/generate"
+    ? Promise.resolve(Response.json({ code: "generation_disabled" }, { status: 503 }))
+    : original(url, init));
+  await mountPhoto();
+  await generate();
+  expect(screen.getByText(/HD generation is temporarily unavailable/)).toBeVisible();
+  expect(screen.getByText(/already uploaded/)).toBeVisible();
+  expect(screen.queryByText(/submission response was lost/)).toBeNull();
+});
+
+it("两份签名有一份因关闭被拒时，原图和预览图均不上传", async () => {
+  const original = vi.mocked(fetch).getMockImplementation()!;
+  vi.mocked(fetch).mockImplementation((url, init) => {
+    if (url === "/api/uploads/sign" && JSON.parse(String(init?.body)).filename === "virtual-try-on.png") {
+      return Promise.resolve(Response.json({ code: "generation_disabled" }, { status: 503 }));
+    }
+    return original(url, init);
+  });
+  await mountPhoto();
+  await generate();
+  expect(screen.getByText(/HD generation is temporarily unavailable/)).toBeVisible();
+  expect(screen.queryByText(/already uploaded/)).toBeNull();
+  expect(vi.mocked(fetch).mock.calls.map(([url]) => url)).toEqual([
+    "/api/credits/balance", "/api/uploads/sign", "/api/uploads/sign"
+  ]);
 });

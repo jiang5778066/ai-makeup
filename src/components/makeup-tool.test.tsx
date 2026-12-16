@@ -15,7 +15,7 @@ let downloadResponse: { ok: boolean; blob: () => Promise<Blob> };
 let clickDownload: ReturnType<typeof vi.spyOn>;
 
 async function mount() {
-  const view = render(<MakeupTool locale="en" styles={styles} cta="Generate makeup" />);
+  const view = render(<MakeupTool generationEnabled locale="en" styles={styles} cta="Generate makeup" />);
   await act(async () => {});
   const input = view.container.querySelector('input[type="file"]') as HTMLInputElement;
   const file = new File(["local fixture"], "selfie.png", { type: "image/png" });
@@ -82,9 +82,9 @@ describe("MakeupTool local UI regressions (no real generation)", () => {
       : original(url, init));
     await mount();
     await generate();
-    expect(screen.getByRole("alert")).toHaveTextContent("Makeup generation is currently unavailable.");
+    expect(screen.getByText(/Full-face generation is temporarily unavailable/)).toBeVisible();
     expect(screen.getByAltText("Selected selfie preview")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Generate makeup" })).toBeEnabled();
+    expect(screen.queryByRole("button", { name: "Generate makeup" })).toBeNull();
     if (endpoint.endsWith("/sign")) {
       expect(vi.mocked(fetch).mock.calls.map(([url]) => url)).toEqual(["/api/credits/balance", endpoint]);
     }
@@ -131,7 +131,7 @@ describe("MakeupTool local UI regressions (no real generation)", () => {
     let failConsume!: (reason: Error) => void;
     vi.mocked(consumeMakeupDraft).mockReturnValue(new Promise((_resolve, reject) => { failConsume = reject; }));
     vi.mocked(readMakeupDraft).mockResolvedValue({ kind: "ready", draft: { version: 1, id: "draft", tool: "full_face", path: "/ai-makeup#try", source: new Blob(["old"], { type: "image/png" }), at: Date.now(), styleId: "soft-glam", intensity: 83 } });
-    const view = render(<MakeupTool locale="en" styles={styles} cta="Generate makeup" />); await act(async () => {});
+    const view = render(<MakeupTool generationEnabled locale="en" styles={styles} cta="Generate makeup" />); await act(async () => {});
     fireEvent.load(screen.getByAltText("Selected selfie preview"));
     fireEvent.click(screen.getByRole("button", { name: "Remove image" }));
     fireEvent.change(view.container.querySelector('input[type="file"]')!, { target: { files: [new File(["new"], "new.png", { type: "image/png" })] } });
@@ -143,7 +143,7 @@ describe("MakeupTool local UI regressions (no real generation)", () => {
   });
   it("StrictMode新标签恢复照片设置，不自动同意或生成，加载后才消费", async () => {
     vi.mocked(readMakeupDraft).mockResolvedValue({ kind: "ready", draft: { version: 1, id: "draft", tool: "full_face", path: "/ai-makeup#try", source: new Blob(["synthetic"], { type: "image/png" }), at: Date.now(), styleId: "soft-glam", intensity: 83 } });
-    render(<StrictMode><MakeupTool locale="en" styles={styles} cta="Generate makeup" /></StrictMode>);
+    render(<StrictMode><MakeupTool generationEnabled locale="en" styles={styles} cta="Generate makeup" /></StrictMode>);
     await act(async () => {});
     expect(screen.getByRole("checkbox")).not.toBeChecked();
     expect(screen.getByRole("slider", { name: /intensity/i })).toHaveValue("83");
@@ -156,7 +156,7 @@ describe("MakeupTool local UI regressions (no real generation)", () => {
   });
   it("恢复照片加载失败保留草稿，允许显式重试", async () => {
     vi.mocked(readMakeupDraft).mockResolvedValue({ kind: "ready", draft: { version: 1, id: "draft", tool: "full_face", path: "/ai-makeup#try", source: new Blob(["synthetic"], { type: "image/png" }), at: Date.now(), styleId: "natural", intensity: 70 } });
-    render(<MakeupTool locale="en" styles={styles} cta="Generate makeup" />); await act(async () => {});
+    render(<MakeupTool generationEnabled locale="en" styles={styles} cta="Generate makeup" />); await act(async () => {});
     fireEvent.error(screen.getByAltText("Selected selfie preview"));
     expect(consumeMakeupDraft).not.toHaveBeenCalled(); expect(screen.getByRole("button", { name: "Retry draft restoration" })).toBeEnabled();
     await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Retry draft restoration" })); });
@@ -181,7 +181,7 @@ describe("MakeupTool local UI regressions (no real generation)", () => {
     expect(vi.mocked(fetch).mock.calls.filter(([url]) => url === "/api/makeup/generate")).toHaveLength(1);
     const requests = vi.mocked(fetch).mock.calls.length;
     view.unmount();
-    render(<MakeupTool locale="en" styles={styles} cta="Generate makeup" />);
+    render(<MakeupTool generationEnabled locale="en" styles={styles} cta="Generate makeup" />);
     await poll();
     expect(fetch).toHaveBeenCalledTimes(requests);
     expect(screen.getByRole("button", { name: "Generate makeup" })).toBeDisabled();
@@ -194,7 +194,7 @@ describe("MakeupTool local UI regressions (no real generation)", () => {
   it("重挂载后仅查询已保存任务", async () => {
     const view = await mount(); await generate();
     view.unmount(); vi.mocked(fetch).mockClear();
-    render(<MakeupTool locale="en" styles={styles} cta="Generate makeup" />);
+    render(<MakeupTool generationEnabled locale="en" styles={styles} cta="Generate makeup" />);
     await poll();
     expect(vi.mocked(fetch).mock.calls.map(([url]) => url)).toEqual(["/api/generations/local-only"]);
     expect(screen.queryByRole("checkbox")).not.toBeChecked();
@@ -281,4 +281,32 @@ describe("MakeupTool local UI regressions (no real generation)", () => {
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
     expect(screen.getByRole("slider", { name: "Before and after comparison" })).toBeInTheDocument();
   });
+});
+
+it("关闭时引导本地试妆，保留原任务查询和下载", async () => {
+  generationStatus = "done";
+  await mount();
+  await generate();
+  cleanup();
+  vi.mocked(fetch).mockClear();
+  render(<MakeupTool generationEnabled={false} locale="en" styles={styles} cta="Generate makeup" />);
+  await poll();
+  expect(screen.queryByRole("checkbox")).toBeNull();
+  expect(screen.getByRole("link", { name: "Try makeup on this device" })).toHaveAttribute("href", "/virtual-makeup-try-on#try");
+  expect(screen.getByRole("button", { name: "Download preview" })).toBeEnabled();
+  expect(vi.mocked(fetch).mock.calls.map(([url]) => url)).toEqual(["/api/generations/local-only"]);
+});
+
+it.each(["/api/uploads/sign", "/api/makeup/generate"])("服务在 %s 阶段关闭时不提示提交丢失", async endpoint => {
+  const original = vi.mocked(fetch).getMockImplementation()!;
+  vi.mocked(fetch).mockImplementation((url, init) => url === endpoint
+    ? Promise.resolve(Response.json({ code: "generation_disabled" }, { status: 503 }))
+    : original(url, init));
+  await mount();
+  await generate();
+  expect(screen.getByText(/Full-face generation is temporarily unavailable/)).toBeVisible();
+  if (endpoint === "/api/makeup/generate") expect(screen.getByText(/already uploaded/)).toBeVisible();
+  else expect(screen.queryByText(/already uploaded/)).toBeNull();
+  expect(screen.queryByText(/submission response was lost/)).toBeNull();
+  expect(vi.mocked(fetch).mock.calls.at(-1)?.[0]).toBe(endpoint);
 });

@@ -70,7 +70,7 @@ const sharedEnglishFaqs = [
   {
     question: "Can I use the AI makeup generator for free?",
     answer:
-      "Local live preview is free without sign-in. HD and full-face generation require sign-in and account credits; new accounts receive 3 credits, then credits can be purchased."
+      "Local live preview is free without sign-in. When available, HD and full-face generation each require sign-in and 1 credit."
   },
   {
     question: "What photos work best?",
@@ -80,22 +80,22 @@ const sharedEnglishFaqs = [
   {
     question: "Is my uploaded photo private?",
     answer:
-      "Uploads are used to generate your selected makeup result and can be configured to expire automatically after processing."
+      "Live preview runs on your device. When generation is available, creating a full-face or HD result uploads your photo after you confirm consent."
   }
 ];
 
 const sharedChineseFaqs = [
   {
     question: "AI 妆容生成器可以免费使用吗？",
-    answer: "本地实时预览免费，无需登录。高清与全脸生成需登录并使用账户额度；新账户获 3 个额度，用完后可购买。"
+    answer: "本地实时预览免费，无需登录。高清与全脸生成开放时需登录，每次使用 1 积分。"
   },
   {
     question: "什么样的照片效果最好？",
-    answer: "建议上传清晰正脸自拍，光线自然、眼睛可见、画面不模糊，这样虚拟试妆结果更稳定。"
+    answer: "建议选择清晰正脸自拍，光线自然、眼睛可见、画面不模糊，这样虚拟试妆结果更稳定。"
   },
   {
     question: "上传的照片安全吗？",
-    answer: "照片仅用于生成你选择的妆容结果，并可配置为处理完成后自动过期删除。"
+    answer: "实时预览在本机处理。生成服务开放时，只有在你确认同意并发起全脸或高清生成后，才会上传照片。"
   }
 ];
 
