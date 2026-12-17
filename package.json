@@ -32,13 +32,13 @@
     "@supabase/supabase-js": "^2.106.1",
     "@vercel/analytics": "2.0.1",
     "drizzle-orm": "^0.45.2",
-    "inngest": "^4.4.0",
+    "inngest": "^4.28.0",
     "lucide-react": "^0.468.0",
-    "next": "^16.2.6",
+    "next": "^16.5.2",
     "postgres": "^3.4.9",
-    "react": "^19.2.6",
-    "react-dom": "^19.2.6",
-    "sharp": "0.34.5"
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "sharp": "0.35.6"
   },
   "devDependencies": {
     "@testing-library/jest-dom": "^6.6.3",
@@ -46,12 +46,22 @@
     "@types/node": "^22.10.2",
     "@types/react": "^19.0.2",
     "@types/react-dom": "^19.0.2",
-    "drizzle-kit": "^0.31.10",
+    "drizzle-kit": "^0.31.11",
     "eslint": "^9.17.0",
-    "eslint-config-next": "^16.2.6",
+    "eslint-config-next": "^16.5.2",
     "jsdom": "^25.0.1",
     "tsx": "^4.23.15",
     "typescript": "^6.0.3",
     "vitest": "^4.1.7"
+  },
+  "overrides": {
+    "esbuild@~0.18.20": "0.25.12",
+    "rimraf": {
+      "glob": "15.0.5"
+    },
+    "inngest": {
+      "zod": "4.6.7",
+      "@opentelemetry/auto-instrumentations-node": "0.81.0"
+    }
   }
 }

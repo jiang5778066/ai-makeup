@@ -2,7 +2,7 @@ import type { NextConfig } from "next";
 
 // 原生子进程按部署模块位置加载sharp；仅追踪相关路由所需的包和平台二进制。
 const mediaSharpFiles = [
-  "node_modules/sharp/lib/**/*",
+  "node_modules/sharp/dist/**/*.cjs",
   "node_modules/sharp/package.json",
   "node_modules/@img/sharp-*/**/*",
   "node_modules/@img/colour/**/*",

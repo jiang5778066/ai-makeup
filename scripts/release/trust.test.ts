@@ -145,7 +145,9 @@ it("已有空文件转为intent-to-add即使stage条目及标志相同仍由暂�
 });
 it.each(["symlink", "mode"])("构建后根缓存%s变化给出独立固定错误", async change => {
   const f = await builtFixture(); const guard = await trustBuiltSource(f.sha, f.root); const cache = join(f.root, "tsconfig.tsbuildinfo");
-  if (change === "symlink") { await rm(cache); await symlink(join(f.root, "package.json"), cache); } else await chmod(cache, 0o600);
+  if (change === "symlink") { await rm(cache); await symlink(join(f.root, "package.json"), cache); }
+  // 在 umask 077 下初始模式已经是 0600，按现有模式切换所有者写权限才能确实产生变化。
+  else await chmod(cache, ((await stat(cache)).mode & 0o777) ^ 0o200);
   await expect(guard()).rejects.toThrow("发布根构建缓存类型/模式发生变化");
 });
 it("构建后补建原先不存在的根缓存仍拒绝模式漂移", async () => {

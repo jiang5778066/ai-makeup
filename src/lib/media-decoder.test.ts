@@ -34,7 +34,7 @@ beforeAll(async()=>{
  // 使用Next实际携带的Webpack解析真实decoder；不是检查源码resolve返回值。
  await new Promise<void>((resolve,reject)=>{
   const compiler=webpack({mode:'production',target:'node20',entry:fileURLToPath(new URL('./media-decoder.ts',import.meta.url)),cache:false,devtool:false,
-   externalsPresets:{node:true},externals:{sharp:'commonjs sharp','sharp/package.json':'commonjs sharp/package.json'},
+   externalsPresets:{node:true},externals:{sharp:'commonjs sharp'},
    resolve:{extensions:['.ts','.js']},module:{rules:[{test:/\.ts$/,use:loader}]},optimization:{minimize:false},
    output:{path:directory,filename:'decoder.cjs',library:{type:'commonjs2'}}});
   compiler.run((error:Error|null,stats:{hasErrors():boolean;toString():string})=>compiler.close((closeError:Error|null)=>{
@@ -82,13 +82,15 @@ it('真实编译产物超时SIGKILL等close才释放槽，忙后恢复可正常�
  expect(await normal(bytes,'image/png')).toHaveProperty('width',24);
 });
 
-it('产物缺包、版本缺失/错误和版本文件不可读均503去密，零child',async()=>{
+it('产物缺入口、版本缺失或错误、包名或布局异常时返回503且不启动子进程',async()=>{
  const bytes=await sharp({create:{width:2,height:3,channels:3,background:'white'}}).png().toBuffer();
- for(const kind of ['missing-main','missing-version','wrong-version','blocked-version']){
-  const sandbox=join(directory,kind),pkg=join(sandbox,'node_modules/sharp');mkdirSync(pkg,{recursive:true});
+ for(const kind of ['missing-main','missing-version','wrong-version','wrong-name','wrong-entry']){
+  const sandbox=join(directory,kind),pkg=join(sandbox,'node_modules/sharp');mkdirSync(join(pkg,'dist'),{recursive:true});
   copyFileSync(join(directory,'decoder.cjs'),join(sandbox,'decoder.cjs'));
-  const config={name:'sharp',version:kind==='wrong-version'?'0.34.4':kind==='missing-version'?undefined:'0.34.5',exports:{'.':kind==='missing-main'?'./absent.js':'./index.js','./package.json':kind==='blocked-version'?null:'./package.json'}};
-  writeFileSync(join(pkg,'package.json'),JSON.stringify(config));writeFileSync(join(pkg,'index.js'),'throw Error("本地替身不得加载");');
+  const entry=kind==='wrong-entry'?'./index.cjs':'./dist/index.cjs';
+  const config={name:kind==='wrong-name'?'other':'sharp',version:kind==='wrong-version'?'0.34.5':kind==='missing-version'?undefined:'0.35.6',exports:{'.':entry}};
+  writeFileSync(join(pkg,'package.json'),JSON.stringify(config));
+  if(kind!=='missing-main')writeFileSync(join(pkg,entry),'throw Error("本地替身不得加载");');
   const count=events.length,decode:Factory=nodeRequire(join(sandbox,'decoder.cjs')).createSharpMediaDecoder;
   await expect(decode()(bytes,'image/png')).rejects.toMatchObject({code:'media_decoder_unconfigured',status:503,message:'media_decoder_unconfigured'});
   expect(events).toHaveLength(count);

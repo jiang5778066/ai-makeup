@@ -1,7 +1,7 @@
 import {mediaExecutionSignal,checkMediaExecution} from './media-execution';
 import {spawn} from 'node:child_process';
 import {createRequire} from 'node:module';
-import {isAbsolute} from 'node:path';
+import {dirname,isAbsolute,join} from 'node:path';
 import {MediaFault} from './media-contracts';
 import {sniffMediaMime,type MediaDecoder} from './media-security';
 // Webpack将此标识保留为产物模块的原生Node require；源码环境走createRequire。
@@ -29,7 +29,12 @@ export function createSharpMediaDecoder(options:{timeoutMs?:number;maxConcurrent
   try{
    const nativeRequire=typeof __non_webpack_require__==='function'?__non_webpack_require__:createRequire(import.meta.url);
    sharpPath=nativeRequire.resolve('sharp');
-   if(typeof sharpPath!=='string'||!isAbsolute(sharpPath)||nativeRequire('sharp/package.json').version!=='0.34.5')throw Error();
+   // Sharp 0.35 不再导出 package.json。只读取实际入口所属包的清单，原生库仍由子进程加载。
+   if(!isAbsolute(sharpPath))throw Error();
+   const root=dirname(dirname(sharpPath));
+   if(sharpPath!==join(root,'dist','index.cjs'))throw Error();
+   const manifest=nativeRequire(join(root,'package.json'));
+   if(manifest.name!=='sharp'||manifest.version!=='0.35.6')throw Error();
   }catch{throw new MediaFault('media_decoder_unconfigured',503)}
   active++;
   try{return await new Promise<{mime:string;width:number;height:number;frames:number}>((resolve,reject)=>{
