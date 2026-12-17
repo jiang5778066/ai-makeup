@@ -7,21 +7,22 @@ import { alternateLanguagesForPath, localizePath } from "./i18n";
 
 import { brandShareImage, siteUrl } from "@/lib/brand";
 
-export function metadataForPage(page: LandingPage, locale: Locale, path: string): Metadata {
+export function localizedAlternates(path: string, locale: Locale) {
   const alternates = alternateLanguagesForPath(path);
   const absoluteAlternates = Object.fromEntries(
     Object.entries(alternates).map(([key, value]) => [key, `${siteUrl}${value}`])
   );
   absoluteAlternates["x-default"] = `${siteUrl}${localizePath(path, "en")}`;
 
+  return { canonical: `${siteUrl}${localizePath(path, locale)}`, languages: absoluteAlternates };
+}
+
+export function metadataForPage(page: LandingPage, locale: Locale, path: string): Metadata {
   return {
     title: page.seoTitle,
     description: page.seoDescription,
     keywords: page.keywords,
-    alternates: {
-      canonical: `${siteUrl}${localizePath(path, locale)}`,
-      languages: absoluteAlternates
-    },
+    alternates: localizedAlternates(path, locale),
     openGraph: {
       title: page.seoTitle,
       description: page.seoDescription,

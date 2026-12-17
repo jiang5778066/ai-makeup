@@ -16,6 +16,7 @@ import type { Locale } from "@/lib/i18n";
 import type { BrowPreviewSource } from "@/lib/brow-preview";
 import {
   MAKEUP_PARTS,
+  PART_NAMES,
   MAKEUP_PRESETS,
   type MakeupConfig,
   type MakeupLayer,
@@ -29,17 +30,7 @@ import { generationMessage } from "@/lib/generation-session";
 import { useGenerationStatus } from "@/hooks/use-generation-status";
 import { BeforeAfterSlider } from "./before-after-slider";
 
-const PART_NAMES: Record<MakeupPart, { en: string; "zh-CN": string }> = {
-  lipstick: { en: "Lipstick", "zh-CN": "口红" },
-  foundation: { en: "Foundation", "zh-CN": "粉底" },
-  blush: { en: "Blush", "zh-CN": "腮红" },
-  eyeshadow: { en: "Eyeshadow", "zh-CN": "眼影" },
-  eyeliner: { en: "Eyeliner", "zh-CN": "眼线" },
-  mascara: { en: "Mascara", "zh-CN": "睫毛" },
-  brows: { en: "Brows", "zh-CN": "眉毛" },
-  contour: { en: "Contour", "zh-CN": "修容" },
-  highlight: { en: "Highlight", "zh-CN": "高光" }
-};
+const brownMascara = "#72402d";
 
 function translated(locale: Locale, en: string, zh: string) {
   return locale === "zh-CN" ? zh : en;
@@ -50,9 +41,9 @@ function defaultLayer(part: MakeupPart, enabled: boolean): MakeupLayer {
   return { enabled, presetId: preset.id, color: preset.color, intensity: 60 };
 }
 
-function initialConfig(focusedPart: MakeupPart): MakeupConfig {
+function initialConfig(focusedPart: MakeupPart, look?: MakeupConfig): MakeupConfig {
   return Object.fromEntries(
-    MAKEUP_PARTS.map((part) => [part, defaultLayer(part, part === focusedPart)])
+    MAKEUP_PARTS.map((part) => [part, look?.[part] ?? defaultLayer(part, !look && part === focusedPart)])
   ) as MakeupConfig;
 }
 
@@ -100,19 +91,22 @@ export function VirtualTryOn({
   locale,
   focusedPart = "lipstick",
   generationEnabled = false,
+  guidePreview,
   browPreview
 }: Readonly<{
   locale: Locale;
   focusedPart?: MakeupPart;
   generationEnabled?: boolean;
+  guidePreview?: { samplePath: string; layers: MakeupConfig };
   browPreview?: { samplePath: string; onPreview: (source: BrowPreviewSource) => void };
 }>) {
-  const previewOnly = Boolean(browPreview);
+  const previewOnly = Boolean(browPreview || guidePreview);
+  const samplePath = browPreview?.samplePath ?? guidePreview?.samplePath;
   const [serviceClosed, setServiceClosed] = useState<"before-upload" | "after-upload" | null>(null);
   const canGenerate = !previewOnly && generationEnabled && !serviceClosed;
-  const initialPart = previewOnly ? "brows" : focusedPart;
+  const initialPart = browPreview ? "brows" : focusedPart;
   const [activePart, setActivePart] = useState<MakeupPart>(initialPart);
-  const [config, setConfig] = useState<MakeupConfig>(() => initialConfig(initialPart));
+  const [config, setConfig] = useState<MakeupConfig>(() => initialConfig(initialPart, guidePreview?.layers));
   const [sourceMode, setSourceMode] = useState<SourceMode>("upload");
   const [modelState, setModelState] = useState<"idle" | "loading" | "ready" | "failed">(previewOnly ? "idle" : "loading");
   const previewSource = useRef<BrowPreviewSource>("photo");
@@ -155,6 +149,7 @@ export function VirtualTryOn({
 
   configRef.current = config;
   const activeLayer = config[activePart] ?? defaultLayer(activePart, false);
+  const isBrown = activePart === "mascara" && activeLayer.color === brownMascara;
   const isChinese = locale === "zh-CN";
 
   async function getLandmarker() {
@@ -304,7 +299,7 @@ export function VirtualTryOn({
   }
 
   async function loadSample() {
-    if (!browPreview) return;
+    if (!samplePath) return;
     const revision = ++photoRevisionRef.current;
     pendingImageRef.current?.cancel();
     setPhotoLoading(false);
@@ -312,11 +307,11 @@ export function VirtualTryOn({
     setSourceMode("upload");
     setError(null);
     try {
-      const response = await fetch(browPreview.samplePath);
-      if (!response.ok) throw new Error("brow_sample_unavailable");
+      const response = await fetch(samplePath);
+      if (!response.ok) throw new Error("sample_unavailable");
       const blob = await response.blob();
       if (!aliveRef.current || photoRevisionRef.current !== revision) return;
-      await loadPhoto(new File([blob], "brow-preview.webp", { type: "image/webp" }), "sample");
+      await loadPhoto(new File([blob], "sample.webp", { type: "image/webp" }), "sample");
     } catch {
       if (aliveRef.current && photoRevisionRef.current === revision) {
         setError(translated(locale, "The sample could not load. Try again or choose a photo.", "样图没能加载，请重试或选一张自己的照片。"));
@@ -578,7 +573,7 @@ export function VirtualTryOn({
   }, [faceState, locale, previewOnly]);
 
   return (
-    <section className="tryon-studio" id="try" aria-label={previewOnly ? translated(locale, "Brow color preview", "眉色预览") : translated(locale, "Virtual makeup studio", "实时虚拟试妆台")}>
+    <section className="tryon-studio" id="try" aria-label={browPreview ? translated(locale, "Brow color preview", "眉色预览") : translated(locale, "Virtual makeup studio", "实时虚拟试妆台")}>
       <div className="tryon-mirror">
         <div className="tryon-source-switch" aria-label={translated(locale, "Choose photo source", "选择照片来源")}>
           <button className={sourceMode === "upload" ? "source-button active" : "source-button"} type="button" disabled={isBusy} onClick={() => fileInputRef.current?.click()}>
@@ -587,7 +582,7 @@ export function VirtualTryOn({
           <button className={sourceMode === "camera" ? "source-button active" : "source-button"} type="button" disabled={isBusy} onClick={() => { if (previewOnly && sourceMode === "camera") closePreviewCamera(); else void startCamera(); }}>
             <Camera size={17} aria-hidden="true" /> {previewOnly && sourceMode === "camera" ? translated(locale, "Stop camera", "关闭摄像头") : translated(locale, "Live camera", "实时摄像头")}
           </button>
-          {browPreview && <button className="source-button" type="button" onClick={() => void loadSample()}>{translated(locale, "Try the sample", "试用样图")}</button>}
+          {samplePath && <button className="source-button" type="button" onClick={() => void loadSample()}>{translated(locale, "Try the sample", "试用样图")}</button>}
           <input
             ref={fileInputRef}
             type="file"
@@ -621,13 +616,16 @@ export function VirtualTryOn({
 
       <div className="tryon-counter">
         <div className="counter-heading">
-          <span>02 / {previewOnly ? translated(locale, "Choose a brow color", "选择眉色") : translated(locale, "Build the look", "搭配妆效")}</span>
-          <button type="button" className="text-button" onClick={() => setConfig(initialConfig(initialPart))}>
+          <span>02 / {browPreview ? translated(locale, "Choose a brow color", "选择眉色") : translated(locale, "Build the look", "搭配妆效")}</span>
+          <button type="button" className="text-button" onClick={() => {
+            setConfig(initialConfig(initialPart, guidePreview?.layers));
+            if (guidePreview) setActivePart(initialPart);
+          }}>
             <RotateCcw size={15} aria-hidden="true" /> {translated(locale, "Reset all", "全部重置")}
           </button>
         </div>
 
-        {!previewOnly && <div className="part-tabs" role="tablist" aria-label={translated(locale, "Makeup parts", "妆容部位")}>
+        {!browPreview && <div className="part-tabs" role="tablist" aria-label={translated(locale, "Makeup parts", "妆容部位")}>
           {MAKEUP_PARTS.map((part) => (
             <button
               key={part}
@@ -648,7 +646,7 @@ export function VirtualTryOn({
           <div className="shade-title">
             <div>
               <span>{PART_NAMES[activePart][locale]}</span>
-              <strong>{previewOnly ? translated(locale, "Color", "颜色") : translated(locale, "Choose a finish", "选择效果")}</strong>
+              <strong>{browPreview ? translated(locale, "Color", "颜色") : translated(locale, "Choose a finish", "选择效果")}</strong>
             </div>
             <label className="effect-toggle">
               <input type="checkbox" checked={activeLayer.enabled} onChange={(event) => updateLayer({ enabled: event.target.checked })} />
@@ -657,7 +655,7 @@ export function VirtualTryOn({
           </div>
           <div className="swatch-row">
             {MAKEUP_PRESETS[activePart].map((preset, index) => {
-              const name = previewOnly
+              const name = browPreview
                 ? (isChinese ? ["柔棕", "深棕", "棕黑", "暖棕"] : ["Soft brown", "Deep brown", "Brown-black", "Warm brown"])[index]
                 : preset.name[locale];
               return (
@@ -665,14 +663,26 @@ export function VirtualTryOn({
                 key={preset.id}
                 type="button"
                 className={activeLayer.presetId === preset.id ? "swatch active" : "swatch"}
-                aria-label={name} aria-pressed={previewOnly ? activeLayer.presetId === preset.id : undefined}
-                onClick={() => updateLayer({ enabled: true, presetId: preset.id, color: preset.color })}
+                aria-label={name} aria-pressed={activeLayer.presetId === preset.id}
+                onClick={() => updateLayer({ enabled: true, presetId: preset.id, color: isBrown ? brownMascara : preset.color })}
               >
                 <span style={{ background: preset.color }} />
                 <small>{name}</small>
               </button>
             ); })}
           </div>
+          {activePart === "mascara" && (
+            <div className="mascara-tones" role="group" aria-label={translated(locale, "Mascara color", "睫毛膏颜色")}>
+              <button type="button" aria-pressed={isBrown}
+                onClick={() => updateLayer({ enabled: true, color: brownMascara })}>
+                {translated(locale, "Brown", "棕色")}
+              </button>
+              <button type="button" aria-pressed={!isBrown}
+                onClick={() => updateLayer({ enabled: true, color: MAKEUP_PRESETS.mascara.find(p => p.id === activeLayer.presetId)?.color ?? MAKEUP_PRESETS.mascara[0].color })}>
+                {translated(locale, "Black", "黑色")}
+              </button>
+            </div>
+          )}
           <label className="intensity-control">
             <span>{translated(locale, "Intensity", "妆效强度")} <strong>{activeLayer.intensity}%</strong></span>
             <input type="range" min="0" max="100" value={activeLayer.intensity} onChange={(event) => updateLayer({ intensity: Number(event.target.value), enabled: true })} />

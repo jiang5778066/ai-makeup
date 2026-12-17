@@ -28,9 +28,13 @@ import { PlatformImageEditPage, imageEditMetadata } from "@/components/platform-
 import { isVideoGuidePath, videoGuideMetadata } from "@/lib/platform-video-guides";
 import { PlatformVideoGuide } from "./platform-video-guide";
 import { browPreviewCopy, browPreviewPath } from "@/lib/brow-preview";
+import { makeupGuides } from "@/lib/makeup-guides";
+import { MakeupGuidePage, makeupGuideMetadata } from "./makeup-guide-page";
 import { BrowPreviewPage } from "./brow-preview-page";
 
 export function platformRouteMetadata(path: string, locale: Locale, searchParams: PlatformSearchParams = {}) {
+  const guide = makeupGuides.find(item => item.path === path);
+  if (guide) return makeupGuideMetadata(guide, locale);
   if (path === browPreviewPath) {
     const copy = browPreviewCopy(locale);
     return metadataForPage({ ...getLandingPage("ai-eyebrow", locale), seoTitle: copy.title, seoDescription: copy.description, keywords: [] }, locale, path);
@@ -80,6 +84,8 @@ export function platformRouteMetadata(path: string, locale: Locale, searchParams
   return slug ? metadataForPage(getLandingPage(slug, locale), locale, path) : {};
 }
 export function PlatformRoutePage({ path, locale, searchParams = {} }: { path: string; locale: Locale; searchParams?: PlatformSearchParams }) {
+  const guide = makeupGuides.find(item => item.path === path);
+  if (guide) return <MakeupGuidePage guide={guide} locale={locale} />;
   if (imageEditPath(path)) return <PlatformImageEditPage path={path} locale={locale} query={searchParams}/>;
   const route = resolveHomepageRoute(path, searchParams);
   if (route?.kind === "video-guide") return <PlatformVideoGuide path={route.path} locale={locale}/>;

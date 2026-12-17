@@ -1,0 +1,32 @@
+.hero h1 {
+  font-size: clamp(2.2rem, 4.6vw, 3.65rem);
+  line-height: 1.08;
+  font-weight: 700;
+  letter-spacing: -.03em;
+}
+
+.examples { width: 100%; max-width: 440px; justify-self: center; }
+.examples figure { position: relative; margin: 0 0 10px; }
+.examples img { display: block; width: 100%; height: auto; border-radius: 14px; }
+.examples figcaption {
+  position: absolute;
+  left: 8px;
+  bottom: 8px;
+  color: white;
+  background: #090811de;
+  border-radius: 6px;
+  padding: 5px 9px;
+  font-size: 13px;
+  font-weight: 600;
+}
+.examples p { color: var(--app-muted); margin: 12px 0 0; font-size: 14px; line-height: 1.5; }
+
+@media (max-width: 820px) {
+  .hero { padding-block: 26px; gap: 22px; }
+  .hero h1 { margin-block: 16px; font-size: clamp(32px, 8.6vw, 46px); }
+  .hero :global(.lead) { font-size: clamp(16px, 1rem, 20px); }
+  .hero :global(.trust-row) { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+  .hero :global(.trust-pill) { padding: 9px 7px; }
+  .hero :global(.trust-pill strong) { font-size: 17px; }
+  .hero :global(.trust-pill span) { font-size: 13px; line-height: 1.35; color: #acaeba; }
+}

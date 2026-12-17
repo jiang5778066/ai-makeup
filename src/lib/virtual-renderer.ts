@@ -15,8 +15,10 @@ const FACE_OVAL = [
 ];
 const LEFT_EYE = [33, 160, 158, 133, 153, 144];
 const RIGHT_EYE = [362, 385, 387, 263, 373, 380];
-const LEFT_SHADOW = [33, 246, 161, 160, 159, 158, 157, 173, 133, 153, 145, 144];
-const RIGHT_SHADOW = [362, 398, 384, 385, 386, 387, 388, 466, 263, 373, 374, 380];
+const LEFT_LASH_LINE = [33, 246, 161, 160, 159, 158, 157, 173, 133];
+const RIGHT_LASH_LINE = [362, 398, 384, 385, 386, 387, 388, 466, 263];
+const LEFT_SHADOW = [...LEFT_LASH_LINE, 153, 145, 144];
+const RIGHT_SHADOW = [...RIGHT_LASH_LINE, 373, 374, 380];
 const LEFT_BROW = [70, 63, 105, 66, 107, 55, 65, 52, 53, 46];
 const RIGHT_BROW = [336, 296, 334, 293, 300, 285, 295, 282, 283, 276];
 const OUTER_LIPS = [
@@ -189,8 +191,8 @@ function renderEyeliner(
   height: number
 ) {
   const thickness = Math.max(1.4, width * (0.002 + layer.intensity * 0.000015));
-  strokePath(context, landmarks, [33, 160, 158, 133], width, height, layer.color, 0.8, thickness);
-  strokePath(context, landmarks, [362, 385, 387, 263], width, height, layer.color, 0.8, thickness);
+  strokePath(context, landmarks, LEFT_LASH_LINE, width, height, layer.color, 0.8, thickness);
+  strokePath(context, landmarks, RIGHT_LASH_LINE, width, height, layer.color, 0.8, thickness);
   if (layer.presetId === "winged") {
     strokePath(context, landmarks, [33, 130], width, height, layer.color, 0.85, thickness);
     strokePath(context, landmarks, [263, 359], width, height, layer.color, 0.85, thickness);
@@ -204,19 +206,43 @@ function renderMascara(
   width: number,
   height: number
 ) {
-  const length = Math.max(2, height * (0.004 + layer.intensity * 0.00004));
+  const strength = layer.intensity / 100;
+  if (strength <= 0) return;
+  const density = layer.presetId === "volumizing" ? 5 : layer.presetId === "defined" ? 2 : 3;
+  const extension = layer.presetId === "lengthening" ? 1.3 : 1;
   context.save();
-  context.strokeStyle = layer.color;
-  context.globalAlpha = 0.55 + layer.intensity * 0.003;
-  context.lineWidth = Math.max(1, width * 0.0015);
-  context.lineCap = "round";
-  for (const index of [160, 159, 158, 385, 386, 387]) {
-    const start = point(landmarks, index, width, height);
-    if (!start) continue;
-    context.beginPath();
-    context.moveTo(start.x, start.y);
-    context.lineTo(start.x, start.y - length);
-    context.stroke();
+  context.fillStyle = layer.color;
+  context.globalAlpha = Math.min(0.95, strength * 1.4);
+  // 沿上睑相邻关键点插值，用眼角连线确定长度与朝向，避免抬头或缩放时睫毛脱离眼缘。
+  for (const line of [LEFT_LASH_LINE, RIGHT_LASH_LINE]) {
+    const start = point(landmarks, line[0], width, height);
+    const end = point(landmarks, line[line.length - 1], width, height);
+    if (!start || !end) continue;
+    const dx = end.x - start.x;
+    const dy = end.y - start.y;
+    const span = Math.hypot(dx, dy);
+    if (span < 2) continue;
+    const radius = span * (layer.presetId === "defined" ? 0.019 : 0.013);
+    for (let i = 0; i < line.length - 1; i++) {
+      const from = point(landmarks, line[i], width, height);
+      const to = point(landmarks, line[i + 1], width, height);
+      if (!from || !to) continue;
+      for (let j = 0; j < density; j++) {
+        const fraction = (j + 0.5) / density;
+        const position = (i + fraction) / (line.length - 1);
+        const x = from.x + (to.x - from.x) * fraction;
+        const y = from.y + (to.y - from.y) * fraction;
+        const length = (0.08 + strength * 0.15) * extension * Math.sin(Math.PI * position) * (j % 2 ? 0.84 : 1);
+        const tilt = (position - 0.5) * 1.5 + (line === LEFT_LASH_LINE ? -0.15 : 0.15);
+        const tipX = x + (dy + tilt * dx) * length;
+        const tipY = y + (-dx + tilt * dy) * length;
+        context.beginPath();
+        context.moveTo(x - radius, y);
+        context.quadraticCurveTo(x + dy * length * 0.55 - radius, y - dx * length * 0.55, tipX, tipY);
+        context.quadraticCurveTo(x + dy * length * 0.55 + radius, y - dx * length * 0.55, x + radius, y);
+        context.fill();
+      }
+    }
   }
   context.restore();
 }

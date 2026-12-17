@@ -40,10 +40,17 @@ export type LandingPage = {
   keywords: string[];
   sections: string[];
   faqs: Array<{ question: string; answer: string }>;
+  technique?: {
+    title: string;
+    intro: string;
+    tips: [string, string][];
+    comparisons: [file: string, label: string][];
+  };
 };
 
 export const isMakeupPreviewLanding = (slug: LandingSlug) =>
-  slug === "virtual-makeup-try-on" || slug === "ai-foundation-makeup";
+  slug === "virtual-makeup-try-on" || slug === "ai-foundation-makeup" ||
+  slug === "ai-blush-makeup" || slug === "ai-eyeliner" || slug === "ai-mascara";
 
 export const landingSlugs: LandingSlug[] = [
   "home",
@@ -261,20 +268,30 @@ const englishPages: Record<LandingSlug, LandingPage> = {
   },
   "ai-blush-makeup": {
     slug: "ai-blush-makeup",
-    title: "AI Blush Try-On",
-    eyebrow: "Live cheek color preview",
-    h1: "Try blush colors and placement online",
-    description: "Place rose, peach, plum, or sun-kissed blush on your own face, adjust the strength live, and combine it with the rest of your look.",
-    primaryCta: "Try blush live",
-    secondaryCta: "View pricing",
-    seoTitle: "AI Blush Try-On | Preview Blush Colors Online",
-    seoDescription: "Try blush online with live face tracking. Compare rose, peach, plum, and sun-kissed cheek color before saving an HD result.",
-    keywords: ["ai blush try on", "virtual blush", "blush filter online"],
-    sections: ["Choose a cheek color", "Adjust placement strength", "Combine a complete look"],
+    title: "Blush Try-On",
+    eyebrow: "Free blush filter",
+    h1: "Try blush colors and learn where to apply blush",
+    description: "Compare rose, peach, plum and sun-kissed blush on your photo. The preview follows your cheeks. See the placement guide for ways to change the shape by hand.",
+    primaryCta: "Try blush colors",
+    secondaryCta: "See blush placement",
+    seoTitle: "Blush Placement Guide & Free Blush Try-On",
+    seoDescription: "Learn where to apply blush for a lifted, rounded or soft flush. Try four blush colors on your own photo for free and adjust the intensity.",
+    keywords: ["blush placement", "where to apply blush", "blush filter"],
+    sections: ["Four cheek colors", "Adjustable intensity", "Photo and camera preview"],
+    technique: {
+      title: "Blush placement for three different effects",
+      comparisons: [["rose", "Soft rose"], ["peach", "Peach"]],
+      intro: "Find the top of your cheekbone with a fingertip. Rest your face, tap off excess powder and put the first dab where you want the strongest color. Blend out with what’s left on the brush.",
+      tips: [
+        ["Lift the outer cheek", "Start high on the cheekbone, roughly below the outer corner of the eye. Sweep toward the temple. If you have a round face and want more height, keep the most color on the outer half."],
+        ["Round the apples", "Smile to find the fullest part of the cheek, then relax before applying. Tap a small circle of color there and diffuse its edges. Leave a little clear space beside the nose."],
+        ["Add a soft horizontal flush", "For an oval or longer face, try a short horizontal stroke from the middle of the cheek toward the ear. Keep the brush level and soften the bottom edge with a clean sponge."]
+      ]
+    },
     faqs: [
-      { question: "Where should blush sit on my face?", answer: "The live preview follows your cheek area. Use a lower intensity first, then increase it until the color still looks balanced with your features." },
-      { question: "Can I combine blush with lipstick and contour?", answer: "Yes. Keep multiple parts enabled in the same live counter and create one combined HD result." },
-      ...sharedEnglishFaqs
+      { question: "Can I move the blush on my photo?", answer: "No. The filter places color at fixed points on each cheek. You can change the shade and intensity. Try the placement techniques in a mirror." },
+      { question: "How can I tell if I’ve applied too much blush?", answer: "Step back from the mirror and check in daylight. If a hard edge stands out, tap over it with the sponge you used for foundation. In the preview, toggle the effect off, then back on at half the strength." },
+      { question: "Should I choose peach or pink blush?", answer: "Keep the slider at 35% and switch between Peach and Soft rose. Check each next to your usual lip color. Peach adds warmth, while Soft rose brings out pink tones." }
     ]
   },
   "ai-eyeshadow": {
@@ -298,37 +315,58 @@ const englishPages: Record<LandingSlug, LandingPage> = {
   "ai-eyeliner": {
     slug: "ai-eyeliner",
     title: "Virtual Eyeliner Try-On",
-    eyebrow: "Live liner shape preview",
-    h1: "Try eyeliner shapes before drawing them",
-    description: "Preview classic, winged, puppy, and soft brown liner with live eye tracking, then balance the line with shadow and lashes.",
-    primaryCta: "Try eyeliner live",
-    secondaryCta: "View pricing",
-    seoTitle: "Virtual Eyeliner Try-On | Test Eyeliner Shapes Online",
-    seoDescription: "Try eyeliner online on a photo or live camera. Compare classic, winged, puppy, and soft brown liner shapes before applying makeup.",
-    keywords: ["virtual eyeliner try on", "eyeliner filter", "ai eyeliner"],
-    sections: ["Compare liner shapes", "Control line strength", "Balance the full eye look"],
+    eyebrow: "Free eyeliner filter",
+    h1: "Try eyeliner styles on your own eyes",
+    description: "Compare a soft brown line with a dark wing on a photo or live camera. Adjust the intensity, then use the eye shape guide to plan where to draw the tip.",
+    primaryCta: "Try eyeliner",
+    secondaryCta: "Find a starting shape",
+    seoTitle: "Eyeliner Styles by Eye Shape | Free Eyeliner Filter",
+    seoDescription: "Try eyeliner styles on your photo for free. Compare soft brown and winged liner, with tips for hooded, almond, round and downturned eyes.",
+    keywords: ["eyeliner styles", "eyeliner for hooded eyes", "eyeliner filter"],
+    sections: ["Four eyeliner presets", "Adjustable intensity", "Photo and camera preview"],
+    technique: {
+      title: "How to draw eyeliner for your eye shape",
+      comparisons: [["soft", "Soft brown"], ["winged", "Winged"]],
+      intro: "Look straight into a mirror with your brows relaxed. Mark the end of the wing first. Blink, then check that the dot is still visible before you connect it to the lashes.",
+      tips: [
+        ["Hooded eyes", "Keep the line thin over the pupil so it leaves some lid visible. With your eye open, draw from the dot back to the upper lash line. Look down to fill any small gap where the fold crosses the wing."],
+        ["Downturned eyes", "For a lifted tip, start the wing a few lashes before the outer corner curves down. Connect it to the dot in one short stroke. Leave the last few lashes bare and check the angle from the front."],
+        ["Round eyes", "To elongate the eye, start near the middle of the upper lashes and extend almost horizontally. For a rounder effect, stop at the corner and keep the most depth above the pupil."],
+        ["Almond eyes", "Follow the upper lash line from the center out. Continue the angle of the lower lashes for a short wing, then soften the join with a small angled brush."]
+      ]
+    },
     faqs: [
-      { question: "Which eyeliner photos work best?", answer: "Use a front-facing photo with both eyes open, limited hair covering the eyelids, and soft even light." },
-      { question: "Is the winged liner an exact application guide?", answer: "It is a visual preview rather than a cosmetic stencil. Use it to compare direction and intensity, not as a millimeter-accurate template." },
-      ...sharedEnglishFaqs
+      { question: "Which eyeliner styles can I preview?", answer: "Classic, Puppy and Soft brown mainly change the shade along your upper lashes. Winged adds a short extension. Use the slider to compare line weight." },
+      { question: "How do I get natural eyeliner?", answer: "Try Soft brown at 30% and switch to Classic at the same strength. When applying by hand, press small dots between the outer lashes and blend the gaps." },
+      { question: "Does the filter identify my eye shape?", answer: "No. The preview follows landmarks around your eyes. Choose a technique yourself and check the final line in a mirror with your eyes open." }
     ]
   },
   "ai-mascara": {
     slug: "ai-mascara",
     title: "Virtual Mascara Try-On",
-    eyebrow: "Live lash definition",
-    h1: "Preview mascara intensity online",
-    description: "Compare natural, lengthening, volumizing, and defined lash effects without changing the rest of your face.",
-    primaryCta: "Try mascara live",
-    secondaryCta: "View pricing",
-    seoTitle: "Virtual Mascara Try-On | Preview Lash Effects Online",
-    seoDescription: "Preview mascara online with live face tracking. Compare natural, lengthening, volumizing, and defined lash effects.",
-    keywords: ["virtual mascara try on", "mascara filter", "ai lashes"],
-    sections: ["Choose a lash finish", "Adjust definition", "Pair with liner"],
+    eyebrow: "Free eyelash filter",
+    h1: "Try brown vs black mascara on your photo",
+    description: "Switch between brown and black with the same lash setting. Check how much contrast you like in daylight, then adjust the intensity on your photo or live camera.",
+    primaryCta: "Compare mascara",
+    secondaryCta: "How to choose",
+    seoTitle: "Brown vs Black Mascara | Free Virtual Try-On",
+    seoDescription: "Compare brown vs black mascara on your own lashes with a free eyelash filter. Hold the strength steady, switch shades and see which fits your eye makeup.",
+    keywords: ["brown vs black mascara", "eyelash filter", "mascara try on"],
+    sections: ["Brown and black shade comparison", "Adjustable lash intensity", "Photo and camera preview"],
+    technique: {
+      title: "When to wear brown or black mascara",
+      comparisons: [["brown", "Natural · Brown"], ["black", "Natural · Black"]],
+      intro: "Use the same front-facing photo for both shades. Start with Natural at 50%, turn off eyeliner and change only the color. Look at the whole face before zooming in on your eyes.",
+      tips: [
+        ["Brown for a softer edge", "If the lash line is the first thing you notice in a bare-faced photo, try brown. It leaves a gentler outline beside peach blush or a light wash of taupe shadow."],
+        ["Black for definition", "If your lashes disappear next to a dark wing or bronze shadow, switch to black. Look at the outer lashes first. Reduce the strength if they blend into the liner."],
+        ["Check the pairing", "Turn your usual eyeliner back on, then compare again. If both shades look alike against dark lashes, try one light coat on just the upper lashes in daylight before buying a tube."]
+      ]
+    },
     faqs: [
-      { question: "Can mascara be previewed with glasses?", answer: "For the paid Beta, remove glasses and keep the upper eyelids visible for more stable lash placement." },
-      { question: "Does this add false lashes?", answer: "The presets simulate mascara definition and length. They do not promise an exact false-lash product match." },
-      ...sharedEnglishFaqs
+      { question: "Does brown mascara work on dark lashes?", answer: "The change may be subtle. Look at the tips against your eyelid in daylight. A brown formula can soften the edge without visibly changing the roots." },
+      { question: "Does the eyelash filter simulate lash extensions?", answer: "No. It draws tapered strokes along the upper lashes to preview contrast. It can’t predict the curl, separation or wear of a particular mascara or set of extensions." },
+      { question: "How do I apply mascara without clumping?", answer: "Remove excess from the tip of the wand. Start at the roots, wiggle slightly and sweep through the ends once. Comb through with a clean spoolie while the coat is still wet." }
     ]
   },
   "ai-eyebrow": {
@@ -562,20 +600,30 @@ const chinesePages: Record<LandingSlug, LandingPage> = {
   },
   "ai-blush-makeup": {
     ...englishPages["ai-blush-makeup"],
-    title: "AI 腮红试妆",
-    eyebrow: "实时脸颊色彩预览",
-    h1: "在线试腮红颜色和强度",
-    description: "在自己的照片或摄像头画面上比较柔玫瑰、蜜桃、梅子和日晒感腮红，并与其他妆效组合。",
-    primaryCta: "实时试腮红",
-    secondaryCta: "查看价格",
-    seoTitle: "AI 腮红试妆 | 在线预览腮红颜色",
-    seoDescription: "使用实时人脸识别在线试腮红，比较玫瑰、蜜桃、梅子和日晒感脸颊颜色。",
-    keywords: ["AI 腮红试妆", "虚拟腮红", "腮红滤镜"],
-    sections: ["选择脸颊颜色", "调节妆效强度", "组合完整妆容"],
+    title: "在线试腮红",
+    eyebrow: "免费腮红滤镜",
+    h1: "试试腮红颜色，再选上妆位置",
+    description: "用自己的照片比较柔玫瑰、蜜桃、梅子和日晒感。预览会跟随脸颊，想改变腮红的位置和形状，可以照着下面的画法上妆。",
+    primaryCta: "在线试腮红",
+    secondaryCta: "看腮红位置",
+    seoTitle: "腮红打在哪里｜三种腮红画法和免费在线试色",
+    seoDescription: "学习提拉、圆润和横向晕染三种腮红画法，了解圆脸和椭圆脸的落刷位置。用自己的照片免费比较四款腮红，调节浓淡。",
+    keywords: ["腮红位置", "腮红怎么打", "在线试腮红"],
+    sections: ["四款腮红颜色", "调节腮红强度", "照片和摄像头预览"],
+    technique: {
+      title: "三种效果，腮红分别打在哪里",
+      comparisons: [["rose", "柔玫瑰"], ["peach", "蜜桃"]],
+      intro: "用指尖找到颧骨最高处。放松表情，抖掉刷子上的余粉，把第一笔落在想要颜色最浓的位置，再用余粉晕开。",
+      tips: [
+        ["斜扫提拉", "从外眼角下方的颧骨高处向太阳穴轻扫。圆脸想增加纵向线条，可以把颜色最浓的部分留在脸颊外侧。"],
+        ["点拍苹果肌", "微笑找到脸颊最饱满的地方，放松后再上色。小范围打圈，向外晕开边缘，鼻翼旁边留一点空白。"],
+        ["横扫出自然红晕", "椭圆脸或偏长的脸型，可以从脸颊中部向耳朵方向平扫一小段。保持刷子水平，用干净的海绵拍淡下缘。"]
+      ]
+    },
     faqs: [
-      { question: "腮红会显示在什么位置？", answer: "实时预览会跟随识别到的脸颊区域。建议先用较低强度，再逐步增加到与五官协调。" },
-      { question: "腮红可以和口红、修容一起用吗？", answer: "可以。在同一个试妆台开启多个部位，最终只需生成一次组合结果。" },
-      ...sharedChineseFaqs
+      { question: "可以移动照片上的腮红吗？", answer: "不可以。滤镜会在两侧脸颊的固定点位加色，可调颜色和强度。不同位置的画法可以对着镜子试。" },
+      { question: "怎么判断腮红是不是太重？", answer: "离镜子远一点，在自然光下看。如果边界很明显，用上过粉底的海绵轻拍边缘。预览时可以先关掉腮红，再用一半的强度看效果。" },
+      { question: "蜜桃和粉色怎么选？", answer: "把强度固定在 35%，来回切换蜜桃和柔玫瑰，搭配平时用的唇色看。蜜桃偏暖，柔玫瑰更显粉调。" }
     ]
   },
   "ai-eyeshadow": {
@@ -599,37 +647,58 @@ const chinesePages: Record<LandingSlug, LandingPage> = {
   "ai-eyeliner": {
     ...englishPages["ai-eyeliner"],
     title: "虚拟眼线试妆",
-    eyebrow: "实时眼线形状预览",
-    h1: "画眼线前先在线比较形状",
-    description: "比较经典、上扬、下垂和柔棕眼线，再配合眼影与睫毛调整整体眼妆。",
-    primaryCta: "实时试眼线",
-    secondaryCta: "查看价格",
-    seoTitle: "虚拟眼线试妆 | 在线比较眼线形状",
-    seoDescription: "在照片或摄像头上在线试眼线，比较经典、上扬、下垂和柔棕眼线。",
-    keywords: ["虚拟眼线试妆", "眼线滤镜", "AI 眼线"],
-    sections: ["比较眼线形状", "控制线条强度", "搭配完整眼妆"],
+    eyebrow: "免费眼线滤镜",
+    h1: "用自己的照片试不同眼线",
+    description: "用照片或摄像头比较柔棕眼线和深色上扬眼线。调好浓淡，再按眼型找到适合自己的落笔位置。",
+    primaryCta: "在线试眼线",
+    secondaryCta: "按眼型看画法",
+    seoTitle: "眼线怎么画｜按眼型选画法，免费在线试眼线",
+    seoDescription: "用照片免费试柔棕和上扬眼线，比较线条粗细。了解眼皮遮挡、眼尾下垂、圆眼和杏眼的眼线起笔位置与收尾方向。",
+    keywords: ["眼线画法", "眼线滤镜", "在线试眼线"],
+    sections: ["四款眼线预设", "调节眼线强度", "照片和摄像头预览"],
+    technique: {
+      title: "不同眼型怎么画眼线",
+      comparisons: [["soft", "柔棕"], ["winged", "上扬"]],
+      intro: "放松眉毛，平视镜子，先点出眼线末端。眨一下眼睛，确认还能看到这个点，再把它和睫毛根部连起来。",
+      tips: [
+        ["眼皮容易盖住眼线", "瞳孔上方尽量画细，给眼皮留一点空间。睁眼从标记点往回连到上睫毛根部，再向下看，补齐褶皱处的小缺口。"],
+        ["眼尾下垂", "想要提拉感，可以在眼尾开始向下弯之前就挑出短线，留出最后几根睫毛。平视检查两侧角度。"],
+        ["圆眼", "想拉长眼形，从上睫毛中间开始，接近水平地向外延伸。想保留圆润感，就在眼尾收笔，把最深的颜色留在瞳孔上方。"],
+        ["杏眼", "从眼中顺着上睫毛向外画，沿下睫毛末端的方向挑出短尾，再用小斜角刷晕开衔接处。"]
+      ]
+    },
     faqs: [
-      { question: "什么照片更适合试眼线？", answer: "使用双眼睁开、刘海不过度遮挡、光线均匀的正脸照片。" },
-      { question: "上扬眼线能当作精确画线模板吗？", answer: "不能。它用于比较方向和强度，不是毫米级化妆模板。" },
-      ...sharedChineseFaqs
+      { question: "能预览哪些眼线？", answer: "经典、下垂眼线和柔棕主要改变上睫毛附近的颜色，上扬款会在眼尾多延伸一小段。拖动滑块可以比较线条粗细。" },
+      { question: "自然眼线怎么画？", answer: "先试 30% 强度的柔棕，再保持强度切到经典款。实际画时，沿外眼角附近的睫毛根部点上几个小点，轻轻晕开间隙。" },
+      { question: "滤镜会自动判断眼型吗？", answer: "不会。预览会跟随眼部关键点。可以自己选择画法，再睁眼对着镜子检查画好的线条。" }
     ]
   },
   "ai-mascara": {
     ...englishPages["ai-mascara"],
     title: "虚拟睫毛膏试妆",
-    eyebrow: "实时睫毛清晰度预览",
-    h1: "在线预览不同睫毛膏效果",
-    description: "比较自然、纤长、浓密和根根分明的睫毛效果，不改变其他五官。",
-    primaryCta: "实时试睫毛",
-    secondaryCta: "查看价格",
-    seoTitle: "虚拟睫毛膏试妆 | 在线预览睫毛效果",
-    seoDescription: "实时预览自然、纤长、浓密和根根分明的睫毛膏效果。",
-    keywords: ["虚拟睫毛膏", "睫毛滤镜", "AI 睫毛"],
-    sections: ["选择睫毛质感", "调节清晰度", "搭配眼线"],
+    eyebrow: "免费睫毛滤镜",
+    h1: "棕色还是黑色睫毛膏，先上脸试试",
+    description: "保持同一款预设和强度，切换棕色与黑色。用自然光下的照片或摄像头画面对比眼部轮廓，再调整喜欢的浓淡。",
+    primaryCta: "比较棕黑睫毛",
+    secondaryCta: "看选色方法",
+    seoTitle: "棕色和黑色睫毛膏怎么选｜免费在线试色",
+    seoDescription: "用免费睫毛滤镜在同一张照片上比较棕色和黑色睫毛膏，保持强度不变，观察两种颜色与眼线、眼影的搭配效果。",
+    keywords: ["棕色和黑色睫毛膏", "睫毛滤镜", "在线试睫毛膏"],
+    sections: ["棕色和黑色对比", "调节睫毛强度", "照片和摄像头预览"],
+    technique: {
+      title: "什么时候选棕色，什么时候选黑色",
+      comparisons: [["brown", "自然 · 棕色"], ["black", "自然 · 黑色"]],
+      intro: "用同一张正脸照，先选自然款，把强度调到 50%，关掉眼线，只切换颜色。先看全脸，再看眼部细节。",
+      tips: [
+        ["想让眼缘柔和，试棕色", "如果素颜照上最抢眼的是睫毛线，先试棕色。配蜜桃腮红或浅灰棕眼影时，眼缘的过渡会更轻柔。"],
+        ["想突出眼睛，试黑色", "深色上扬眼线或古铜眼影容易盖住睫毛。切到黑色，先看外眼角，如果睫毛和眼线融成一片就调低强度。"],
+        ["加回日常眼线再看", "打开平时用的眼线，再对比一次。自身睫毛很深时，两种颜色可能很接近。买之前可以只在上睫毛薄刷一层，在自然光下看。"]
+      ]
+    },
     faqs: [
-      { question: "戴眼镜可以试睫毛膏吗？", answer: "付费 Beta 建议摘下眼镜并露出上眼皮，以获得更稳定的位置。" },
-      { question: "这会添加假睫毛吗？", answer: "预设模拟睫毛膏的纤长和浓密感，不对应具体假睫毛产品。" },
-      ...sharedChineseFaqs
+      { question: "深色睫毛刷棕色会明显吗？", answer: "差别可能很小。可以在自然光下看睫毛末端与眼皮的交界处，棕色能让边缘更柔和，根部未必会明显变色。" },
+      { question: "滤镜能模拟嫁接睫毛吗？", answer: "不能。滤镜沿上睫毛叠加逐渐变细的线条来比较深浅，无法预测具体产品的卷翘、分离度或持妆效果。" },
+      { question: "怎么刷睫毛膏不结块？", answer: "先刮掉刷头尖端的余膏，从睫毛根部轻轻左右晃动，向末端顺刷一次。趁还没干，用干净的螺旋刷梳开。" }
     ]
   },
   "ai-eyebrow": {

@@ -1,3 +1,5 @@
+import { renderMakeup } from "@/lib/virtual-renderer";
+import { guideLayers, makeupGuides } from "@/lib/makeup-guides";
 import { StrictMode } from "react";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -289,4 +291,52 @@ it("两份签名有一份因关闭被拒时，原图和预览图均不上传", a
   expect(vi.mocked(fetch).mock.calls.map(([url]) => url)).toEqual([
     "/api/credits/balance", "/api/uploads/sign", "/api/uploads/sign"
   ]);
+});
+
+it("对照棕黑睫毛只改变绘制颜色，保留预设和强度", async () => {
+  vi.mocked(renderMakeup).mockClear();
+  const view = render(<VirtualTryOn locale="en" focusedPart="mascara" />);
+  await flush();
+  await act(async () => {
+    fireEvent.change(view.container.querySelector('input[type="file"]')!, {
+      target: { files: [new File(["face"], "face.png", { type: "image/png" })] }
+    });
+  });
+  await flush();
+  expect(detect).toHaveBeenCalled();
+  expect(renderMakeup).toHaveBeenCalled();
+  const lastLayer = () => vi.mocked(renderMakeup).mock.lastCall?.[2].mascara;
+  fireEvent.change(screen.getByRole("slider"), { target: { value: "47" } });
+  const black = lastLayer();
+  expect(black).toMatchObject({ presetId: "natural", intensity: 47 });
+  fireEvent.click(screen.getByRole("button", { name: "Brown" }));
+  expect(lastLayer()).toEqual({ ...black, color: "#72402d" });
+  fireEvent.click(screen.getByRole("button", { name: "Defined" }));
+  expect(lastLayer()).toMatchObject({ color: "#72402d", presetId: "defined", intensity: 47 });
+  fireEvent.click(screen.getByRole("button", { name: "Black" }));
+  expect(lastLayer()).toMatchObject({ color: "#2c2420", presetId: "defined", intensity: 47 });
+  expect(fetch).not.toHaveBeenCalled();
+});
+
+it("教程按需加载样图和模型，重置恢复原有配色，不读取草稿或提交生成", async () => {
+  const guide = makeupGuides[0];
+  const layers = guideLayers(guide);
+  const samplePath = "/images/eyebrow/original.webp";
+  render(<VirtualTryOn generationEnabled locale="en" focusedPart={guide.recipe[0][0]} guidePreview={{ layers, samplePath }} />);
+  await flush();
+  expect(createModel).not.toHaveBeenCalled();
+  expect(readMakeupDraft).not.toHaveBeenCalled();
+  expect(screen.queryByRole("button", { name: /Create HD result/ })).not.toBeInTheDocument();
+  vi.mocked(fetch).mockResolvedValueOnce(new Response(new Blob(["sample"], { type: "image/webp" })));
+  await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Try the sample" })); });
+  const current = () => vi.mocked(renderMakeup).mock.lastCall?.[2];
+  expect(current()).toMatchObject(layers);
+  expect(current()?.eyeliner?.enabled).toBe(false);
+  fireEvent.click(screen.getByRole("tab", { name: "Eyeliner" }));
+  fireEvent.click(screen.getByRole("button", { name: "Winged" }));
+  expect(current()?.eyeliner?.enabled).toBe(true);
+  fireEvent.click(screen.getByRole("button", { name: "Reset all" }));
+  expect(current()).toMatchObject(layers);
+  expect(current()?.eyeliner?.enabled).toBe(false);
+  expect(vi.mocked(fetch).mock.calls).toEqual([[samplePath]]);
 });

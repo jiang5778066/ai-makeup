@@ -15,6 +15,18 @@ export const MAKEUP_PARTS = [
 
 export type MakeupPart = (typeof MAKEUP_PARTS)[number];
 
+export const PART_NAMES: Record<MakeupPart, { en: string; "zh-CN": string }> = {
+  lipstick: { en: "Lipstick", "zh-CN": "口红" },
+  foundation: { en: "Foundation", "zh-CN": "粉底" },
+  blush: { en: "Blush", "zh-CN": "腮红" },
+  eyeshadow: { en: "Eyeshadow", "zh-CN": "眼影" },
+  eyeliner: { en: "Eyeliner", "zh-CN": "眼线" },
+  mascara: { en: "Mascara", "zh-CN": "睫毛" },
+  brows: { en: "Brows", "zh-CN": "眉毛" },
+  contour: { en: "Contour", "zh-CN": "修容" },
+  highlight: { en: "Highlight", "zh-CN": "高光" }
+};
+
 export const MAKEUP_LAYER_ORDER: readonly MakeupPart[] = [
   "foundation",
   "contour",

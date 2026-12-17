@@ -8,35 +8,14 @@ import { isGenerationEnabled } from "@/lib/launch-flags";
 import { planIdForCheckout } from "@/lib/checkout-plans";
 import type { Locale } from "@/lib/i18n";
 import { localizePath } from "@/lib/i18n";
-import type { MakeupPart } from "@/lib/makeup";
+import { MAKEUP_PARTS, PART_NAMES } from "@/lib/makeup";
+import { makeupToolSlugs } from "@/lib/makeup-guides";
 import { CheckoutButtons } from "./checkout-buttons";
 import { MakeupTool } from "./makeup-tool";
 import { SiteShell } from "./site-shell";
+import comparison from "./makeup-comparison.module.css";
+import { MakeupGuideLinks } from "./makeup-guide-page";
 import { VirtualTryOn } from "./virtual-try-on";
-
-const VIRTUAL_PART_BY_SLUG: Record<string, MakeupPart> = {
-  "ai-lipstick-try-on": "lipstick",
-  "ai-foundation-makeup": "foundation",
-  "ai-blush-makeup": "blush",
-  "ai-eyeshadow": "eyeshadow",
-  "ai-eyeliner": "eyeliner",
-  "ai-mascara": "mascara",
-  "ai-eyebrow": "brows",
-  "ai-contour-makeup": "contour",
-  "ai-highlighter-makeup": "highlight"
-};
-
-const TOOL_LINKS = [
-  ["ai-lipstick-try-on", "Lipstick", "口红"],
-  ["ai-foundation-makeup", "Foundation", "粉底"],
-  ["ai-blush-makeup", "Blush", "腮红"],
-  ["ai-eyeshadow", "Eyeshadow", "眼影"],
-  ["ai-eyeliner", "Eyeliner", "眼线"],
-  ["ai-mascara", "Mascara", "睫毛"],
-  ["ai-eyebrow", "Brows", "眉毛"],
-  ["ai-contour-makeup", "Contour", "修容"],
-  ["ai-highlighter-makeup", "Highlight", "高光"]
-] as const;
 
 export function LandingPage({
   locale,
@@ -50,12 +29,13 @@ export function LandingPage({
   const styles = getStyleLibrary(locale);
   const generationEnabled = isGenerationEnabled();
   const isChinese = locale === "zh-CN";
-  const focusedVirtualPart = VIRTUAL_PART_BY_SLUG[page.slug];
+  const focusedVirtualPart = MAKEUP_PARTS.find(part => makeupToolSlugs[part] === page.slug);
   const showVirtualTryOn = page.slug === "virtual-makeup-try-on" || Boolean(focusedVirtualPart);
   const isMakeupPreview = isMakeupPreviewLanding(page.slug);
   const isFoundationPreview = page.slug === "ai-foundation-makeup";
   const heroTitle = page.h1.replaceAll("-", "‑");
-  const secondaryHref = isFoundationPreview ? localizePath("/virtual-makeup-try-on", locale)
+  const secondaryHref = page.technique ? "#technique"
+    : isFoundationPreview ? localizePath("/virtual-makeup-try-on", locale)
     : isMakeupPreview ? "#makeup-parts" : localizePath("/pricing", locale);
 
   if (page.slug === "ai-makeup") {
@@ -79,6 +59,7 @@ export function LandingPage({
             </div>
             <MakeupTool generationEnabled={generationEnabled} locale={locale} styles={styles} cta={isChinese ? "生成妆容" : "Generate makeup"} />
           </section>
+          <MakeupGuideLinks locale={locale} />
           <FaqSection page={page} locale={locale} />
         </main>
       </SiteShell>
@@ -88,7 +69,7 @@ export function LandingPage({
   return (
     <SiteShell locale={locale} currentPath={currentPath}>
       <main>
-        <section className="container hero">
+        <section className={page.technique ? `container hero ${comparison.hero}` : "container hero"}>
           <div className="hero-copy">
             <span className="eyebrow">
               <Sparkles size={15} aria-hidden="true" /> {page.eyebrow}
@@ -109,6 +90,18 @@ export function LandingPage({
               <div className="trust-pill"><strong>{isChinese ? "本地" : "Local"}</strong><span>{isChinese ? "预览不上云" : "private preview"}</span></div>
             </div>
           </div>
+          {page.technique ? (
+            <div className={comparison.examples}>
+              {page.technique.comparisons.map(([file, label]) => (
+                <figure key={file}>
+                  <Image src={`/images/makeup-comparisons/${file}.webp`} alt={isChinese ? `${page.title}，${label}预览` : `${page.title} with ${label}`}
+                    width={340} height={page.slug === "ai-blush-makeup" ? 212 : 118} unoptimized priority />
+                  <figcaption>{label}</figcaption>
+                </figure>
+              ))}
+              <p>{isChinese ? "同一张虚拟人物样图，使用本页工具预览，强度均为 60%。" : "Same synthetic portrait, both previews rendered with this tool at 60% intensity."}</p>
+            </div>
+          ) : (
           <div className="preview-frame" aria-label={isChinese ? "妆容前后对比示意" : isMakeupPreview ? "Illustrative before and after makeup comparison" : "Before and after makeup proof"}>
             <div className="hero-portrait before">
               <Image src="/images/makeup-hero-portrait.jpg" alt={isChinese ? "试妆前的人像" : "Portrait before virtual makeup"} fill priority sizes="(max-width: 760px) 44vw, 24vw" />
@@ -120,6 +113,7 @@ export function LandingPage({
             </div>
             <div className="preview-divider" aria-hidden="true"><span>↔</span></div>
           </div>
+          )}
         </section>
 
         <section className="container section">
@@ -155,6 +149,23 @@ export function LandingPage({
           )}
         </section>
 
+        {page.technique && (
+          <section className="container section" id="technique" style={{ scrollMarginTop: 72 }}>
+            <div className="section-header">
+              <h2>{page.technique.title}</h2>
+              <p>{page.technique.intro}</p>
+            </div>
+            <div className={page.technique.tips.length === 4 ? "grid four" : "grid three"}>
+              {page.technique.tips.map(([title, detail]) => (
+                <article className="panel" key={title}>
+                  <h3>{title}</h3>
+                  <p>{detail}</p>
+                </article>
+              ))}
+            </div>
+          </section>
+        )}
+
         {!isMakeupPreview && <section className="container section">
           <div className="section-header">
             <div>
@@ -183,16 +194,18 @@ export function LandingPage({
             <p>{isChinese ? "每个工具有独立入口、四种预设与强度控制，也可以在统一试妆台组合使用。" : "Each tool has a dedicated entry, four presets and intensity control, while the shared counter lets you combine them."}</p>
           </div>
           <div className="parts-grid">
-            {TOOL_LINKS.map(([slug, en, zh]) => {
+            {MAKEUP_PARTS.map(part => {
+              const slug = makeupToolSlugs[part];
               const label = isMakeupPreview && slug === "ai-eyebrow" ? (isChinese ? "试眉色" : "Try brow colors")
                 : isMakeupPreview && slug === "ai-foundation-makeup" ? (isChinese ? "比较粉底妆效" : "Compare foundation looks")
-                : isChinese ? zh : en;
-              const href = isFoundationPreview && slug === page.slug ? "#try" : localizePath(`/${slug}`, locale);
+                : PART_NAMES[part][locale];
+              const href = isMakeupPreview && slug === page.slug ? "#try" : localizePath(`/${slug}`, locale);
               return <Link className="part-button" key={slug} href={href}>{label}</Link>;
             })}
           </div>
         </section>
 
+        {isMakeupPreview && <MakeupGuideLinks locale={locale} />}
         {!isMakeupPreview && generationEnabled && <PricingSection locale={locale} />}
         <FaqSection page={page} locale={locale} />
       </main>
